@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { CONTACT_EMAIL, LEGAL_UPDATED } from '@/lib/config';
 
-export const metadata: Metadata = { title: 'Términos', description: 'Términos de uso de Bombardo' };
+export const metadata: Metadata = { title: 'Términos', description: 'Términos de uso de Bombardo', alternates: { canonical: '/terminos' } };
 
 export default function Terminos() {
   return (

@@ -9,7 +9,7 @@ import { NameField } from './bits';
 import { Demo } from './Demo';
 import { Hub } from './Nav';
 
-export function Home() {
+export function Home({ children }: { children?: React.ReactNode }) {
   const profile = useSaved();
   const { user, ready, setup } = useAuth();
   const [code, setCode] = useState('');
@@ -89,6 +89,8 @@ export function Home() {
           </p>
         )}
       </section>
+
+      {children}
 
       <footer>
         <Link href="/reglas">Cómo se juega</Link>

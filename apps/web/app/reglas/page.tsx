@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { COINS, LIVES, MODES, enemiesAt } from '@bb/engine';
 import { Icon } from '@/components/bits';
 
-export const metadata: Metadata = { title: 'Cómo se juega', description: 'Controles, objetos y modos de juego de Bombardo' };
+export const metadata: Metadata = { title: 'Cómo se juega', description: 'Controles, objetos y modos de juego de Bombardo', alternates: { canonical: '/reglas' } };
 
 const ENEMIES = [
   ['Mina', 0, 'La más común: ni rápida ni lenta'],

@@ -10,8 +10,10 @@ const body = Rubik({ subsets: ['latin'], variable: '--font-rubik', weight: ['400
 const description =
   'Juego de bombas multijugador gratis en el navegador: crea una sala, comparte el enlace y juega con hasta 8 jugadores, en el celular o en el computador';
 
-const jsonLd = {
-  '@context': 'https://schema.org',
+// el nombre del sitio en los resultados de Google
+const site = { '@type': 'WebSite', name: 'Bombardo', url: `${SITE_URL}/`, inLanguage: 'es', publisher: { '@type': 'Organization', name: 'V3D1', url: 'https://www.v3d1.com/' } };
+
+const game = {
   '@type': 'VideoGame',
   name: 'Bombardo',
   url: SITE_URL,
@@ -28,10 +30,10 @@ const jsonLd = {
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: { default: 'Bombardo · Bombas y amigos en el navegador', template: '%s · Bombardo' },
+  title: { default: 'Bombardo · Juego de bombas multijugador gratis', template: '%s · Bombardo' },
   description,
   applicationName: 'Bombardo',
-  openGraph: { title: 'Bombardo', description, type: 'website', locale: 'es' },
+  openGraph: { title: 'Bombardo', siteName: 'Bombardo', description, type: 'website', locale: 'es' },
   twitter: { card: 'summary_large_image' },
   appleWebApp: { capable: true, title: 'Bombardo', statusBarStyle: 'black' },
   formatDetection: { telephone: false },
@@ -49,7 +51,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="es" className={`${title.variable} ${body.variable}`}>
       <head>
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({ '@context': 'https://schema.org', '@graph': [site, game] }).replace(/</g, '\\u003c') }} />
       </head>
       <body>
         <AccountSync />
