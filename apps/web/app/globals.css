@@ -493,14 +493,29 @@ input::placeholder {
   font: 400 30px/1 var(--title);
   color: var(--fire);
 }
-.banner {
-  background-color: var(--ink);
-  background-position: right center;
-  background-size: cover;
-  image-rendering: pixelated;
-}
 .banner p {
   max-width: 52ch;
+}
+.banner[data-art='true'] {
+  position: relative;
+  min-height: 210px;
+  align-content: center;
+}
+/* el cartel entero, a la derecha, y su lado oscuro se funde con el panel */
+.banner[data-art='true']::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 auto;
+  aspect-ratio: 21 / 9;
+  background: var(--art) right / cover;
+  image-rendering: pixelated;
+  mask-image: linear-gradient(90deg, transparent, #000 45%);
+}
+.banner > * {
+  position: relative;
+}
+.banner[data-art='true'] p {
+  max-width: min(52ch, 50%);
 }
 .tabs {
   display: flex;
@@ -637,7 +652,7 @@ progress::-moz-progress-bar {
   padding: 10px 6px;
   display: grid;
   gap: 6px;
-  grid-template-rows: 1fr auto auto;
+  grid-template: 1fr auto auto / minmax(0, 1fr);
   justify-items: center;
   align-items: center;
   border: 0;
@@ -659,6 +674,8 @@ progress::-moz-progress-bar {
 }
 .swatch {
   display: block;
+  max-width: 100%;
+  aspect-ratio: 2;
 }
 .titled {
   display: grid;
@@ -776,6 +793,12 @@ progress::-moz-progress-bar {
 .card h1 small {
   color: var(--muted);
   font-size: 20px;
+}
+.mirror .title {
+  width: fit-content;
+  margin-top: 4px;
+  padding: 2px 6px;
+  background: var(--ink);
 }
 .card .title {
   width: fit-content;
@@ -1521,6 +1544,10 @@ kbd {
   .mirror strong {
     font-size: 18px;
   }
+  .mirror .title {
+    padding: 2px 4px;
+    font-size: 15px;
+  }
   .fitting .scene {
     min-height: 150px;
     zoom: 0.46;
@@ -1535,6 +1562,20 @@ kbd {
   }
   .goods {
     grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  }
+}
+/* en vertical, el cartel va arriba con el título encima y el texto queda debajo */
+@media (max-width: 560px) {
+  .banner[data-art='true']::before {
+    inset: 0 0 auto;
+    mask-image: linear-gradient(90deg, rgb(0 0 0 / 0.45), #000 50%);
+  }
+  .banner[data-art='true'] h1 {
+    aspect-ratio: 21 / 9;
+    text-shadow: 2px 2px 0 var(--ink);
+  }
+  .banner[data-art='true'] p {
+    max-width: none;
   }
 }
 @media (max-width: 700px) {
@@ -1694,6 +1735,9 @@ kbd {
   }
 }
 @media (orientation: landscape) and (max-height: 500px) {
+  .banner[data-art='true'] {
+    min-height: 150px;
+  }
   .result {
     gap: 6px;
   }

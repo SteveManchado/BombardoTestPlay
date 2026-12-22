@@ -156,7 +156,7 @@ export function ItemArt({ item, color, outfit, size = 72 }: { item: Item; color:
     case 'frame':
       return <Avatar outfit={{ ...outfit, frame: item.key }} color={color} size={size} />;
     case 'card':
-      return <span className="swatch" style={{ ...cardStyle(item), width: size * 1.5, height: size * 0.75 }} />;
+      return <span className="swatch" style={{ ...cardStyle(item), width: size * 1.5 }} />;
     case 'title':
       return <span className="titled" style={{ minHeight: size }}>{item.key === 'ninguno' ? '—' : item.name}</span>;
     case 'emote':

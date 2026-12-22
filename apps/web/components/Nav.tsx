@@ -81,7 +81,7 @@ export function Nav() {
 /** El título de una sección, con su cartel cuando exista. */
 export function Banner({ title, art, children }: { title: string; art: string | null; children: React.ReactNode }) {
   return (
-    <header className="panel banner" style={art ? { backgroundImage: `linear-gradient(90deg, var(--ink) 25%, transparent 75%), url('/arte/${art}.webp')` } : undefined}>
+    <header className="panel banner" data-art={!!art} style={art ? ({ '--art': `url('/arte/${art}.webp')` } as React.CSSProperties) : undefined}>
       <h1>{title}</h1>
       <p>{children}</p>
     </header>

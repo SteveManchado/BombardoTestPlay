@@ -120,6 +120,29 @@ def war(hero, bombs, tiles):
     return card.convert("RGB").resize((1024, 256), Image.NEAREST)
 
 
+def dark_ground(a):
+    """Las insignias llegaron sobre un fondo oscuro liso, no verde: quita solo lo que se toca con el borde."""
+    ground = np.median(np.concatenate([a[:3], a[-3:]]).reshape(-1, 3), axis=0)
+    flat = np.abs(a - ground).max(axis=2) < 11
+    out = np.zeros_like(flat)
+    out[0], out[-1], out[:, 0], out[:, -1] = flat[0], flat[-1], flat[:, 0], flat[:, -1]
+    # los huecos de las asas del trofeo no llegan al borde
+    for y, x in ((160, 18), (161, 46)):
+        out[y, x] = flat[y, x]
+    while True:
+        grown = out.copy()
+        grown[1:] |= out[:-1]
+        grown[:-1] |= out[1:]
+        grown[:, 1:] |= out[:, :-1]
+        grown[:, :-1] |= out[:, 1:]
+        grown &= flat
+        if (grown == out).all():
+            break
+        out = grown
+    a = np.where(out[..., None], 0, a)
+    return Image.fromarray(np.dstack([a, np.where(out, 0, 255)]).astype(np.uint8), "RGBA")
+
+
 def blue_cross(a):
     """La cruz roja sobre blanco es un emblema protegido: la Médica la lleva azul, en la cofia y en la bata."""
     for x0, y0, x1, y1 in ((152, 4, 168, 19), (166, 57, 175, 64)):
@@ -146,7 +169,10 @@ def shop():
             save(keyed(a), ART / f"{name}.png")
         elif name in SHEETS:
             a = native(img, 256, 256)
-            save(keyed(blue_cross(a) if name == "retratos-1" else a), ART / f"{name}.png")
+            if name == "insignias":
+                save(dark_ground(a), ART / f"{name}.png")
+            else:
+                save(keyed(blue_cross(a) if name == "retratos-1" else a), ART / f"{name}.png")
         elif name in CARDS:
             Image.fromarray(native(img, 256, 256).astype(np.uint8)).resize((1024, 1024), Image.NEAREST).save(ART / f"{name}.webp", quality=84, method=6)
         else:
