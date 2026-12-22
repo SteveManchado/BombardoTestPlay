@@ -87,7 +87,7 @@ Para comprobarlo con una batalla de cuatro y una guerra de ocho: `npm run smoke 
 
 ### Cuenta V3D1 (opcional)
 
-El registro es uno solo para todos los juegos de V3D1 y vive en el proyecto de Supabase de ParesPeste. Cada juego guarda su perfil en su propia tabla; la de Bombardo es `bombardo_profiles`. Quien ya tenía cuenta entra con ella y solo elige su nombre y su color
+El registro es uno solo para todos los juegos de V3D1 y vive en el proyecto V3D1 de Supabase, junto a ParesPeste. Cada juego guarda su perfil en su propia tabla; la de Bombardo es `bombardo_profiles`. Quien ya tenía cuenta entra con ella y solo elige su nombre y su color
 
 Sin configurar esto se juega como invitado y el marcador se guarda en el navegador
 

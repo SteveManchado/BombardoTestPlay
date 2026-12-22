@@ -1,0 +1,52 @@
+{{ $l := "es" }}{{ with .Data.lang }}{{ $l = . }}{{ end }}<!DOCTYPE html>
+<html lang="{{ $l }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>V3D1</title>
+</head>
+<body style="margin:0;padding:0;background:#eef1f7;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;">{{ if eq $l "en" }}Create a new password for your V3D1 account{{ else if eq $l "fr" }}Crée un nouveau mot de passe pour ton compte V3D1{{ else if eq $l "pt" }}Crie uma nova senha para sua conta V3D1{{ else if eq $l "it" }}Crea una nuova password per il tuo account V3D1{{ else if eq $l "de" }}Erstelle ein neues Passwort für dein V3D1-Konto{{ else }}Crea una contraseña nueva para tu cuenta V3D1{{ end }}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef1f7;">
+  <tr>
+    <td align="center" style="padding:28px 14px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:18px;overflow:hidden;">
+        <tr>
+          <td style="background:#ffffff;border-radius:18px 18px 0 0;">
+            <a href="https://www.v3d1.com" style="text-decoration:none;"><img src="https://bombardo.v3d1.com/correo/v3d1.png" width="520" height="176" alt="V3D1" style="display:block;width:100%;max-width:520px;height:auto;border:0;border-radius:18px 18px 0 0;color:#0000a3;font:800 32px/2 'Trebuchet MS',Arial,sans-serif;text-align:center;"></a>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:28px 28px 26px;font:16px/1.55 Arial,Helvetica,sans-serif;color:#1c1b2e;">
+            <h1 style="margin:0 0 12px;font:800 23px/1.3 'Trebuchet MS',Arial,sans-serif;color:#1c1b2e;">{{ if eq $l "en" }}Forgot your password?{{ else if eq $l "fr" }}Mot de passe oublié ?{{ else if eq $l "pt" }}Esqueceu sua senha?{{ else if eq $l "it" }}Hai dimenticato la password?{{ else if eq $l "de" }}Passwort vergessen?{{ else }}¿Olvidaste tu contraseña?{{ end }}</h1>
+            <p style="margin:0 0 24px;">{{ if eq $l "en" }}You asked to change the password of your V3D1 account. It is the same one in all our games, so the new one will work in every game. The link expires in one hour{{ else if eq $l "fr" }}Tu as demandé à changer le mot de passe de ton compte V3D1. C’est le même dans tous nos jeux : le nouveau marchera partout. Le lien expire dans une heure{{ else if eq $l "pt" }}Você pediu para trocar a senha da sua conta V3D1. Ela é a mesma em todos os nossos jogos, então a nova vai valer em todos. O link expira em uma hora{{ else if eq $l "it" }}Hai chiesto di cambiare la password del tuo account V3D1. È la stessa in tutti i nostri giochi, quindi la nuova varrà per tutti. Il link scade tra un’ora{{ else if eq $l "de" }}Du wolltest das Passwort deines V3D1-Kontos ändern. Es ist in allen unseren Spielen dasselbe, das neue gilt also überall. Der Link läuft in einer Stunde ab{{ else }}Pediste cambiar la contraseña de tu cuenta V3D1. Es la misma en todos nuestros juegos, así que la nueva servirá en todos. El enlace caduca en una hora{{ end }}</p>
+            <table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:0 auto 24px;">
+              <tr>
+                <td align="center" style="background:#0000a3;border-radius:14px;border-bottom:4px solid #d600a4;">
+                  <a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:15px 30px;font:800 17px/1.2 'Trebuchet MS',Arial,sans-serif;color:#ffffff;text-decoration:none;">{{ if eq $l "en" }}Create new password{{ else if eq $l "fr" }}Créer un nouveau mot de passe{{ else if eq $l "pt" }}Criar nova senha{{ else if eq $l "it" }}Crea nuova password{{ else if eq $l "de" }}Neues Passwort erstellen{{ else }}Crear contraseña nueva{{ end }}</a>
+                </td>
+              </tr>
+            </table>
+            <p style="margin:0 0 6px;font-size:13px;color:#5c5b70;">{{ if eq $l "en" }}Button not working? Paste this link into your browser:{{ else if eq $l "fr" }}Le bouton ne marche pas ? Copie ce lien dans ton navigateur :{{ else if eq $l "pt" }}O botão não funciona? Copie este link no seu navegador:{{ else if eq $l "it" }}Il pulsante non funziona? Copia questo link nel browser:{{ else if eq $l "de" }}Der Button funktioniert nicht? Kopiere diesen Link in deinen Browser:{{ else }}¿El botón no funciona? Copia este enlace en tu navegador:{{ end }}</p>
+            <p style="margin:0;font-size:12px;word-break:break-all;"><a href="{{ .ConfirmationURL }}" style="color:#0060c0;">{{ .ConfirmationURL }}</a></p>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:20px 28px 28px;border-top:1px solid #e2e5ee;font:800 15px/1.4 'Trebuchet MS',Arial,sans-serif;color:#1c1b2e;" align="center">
+            <p style="margin:0 0 14px;">{{ if eq $l "en" }}One account for every V3D1 game{{ else if eq $l "fr" }}Un seul compte pour tous les jeux V3D1{{ else if eq $l "pt" }}Uma só conta para todos os jogos da V3D1{{ else if eq $l "it" }}Un solo account per tutti i giochi V3D1{{ else if eq $l "de" }}Ein Konto für alle V3D1-Spiele{{ else }}Una sola cuenta para todos los juegos de V3D1{{ end }}</p>
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+              <tr>
+                <td width="50%" style="padding-right:6px;"><a href="https://parespeste.v3d1.com" style="text-decoration:none;"><img src="https://bombardo.v3d1.com/correo/parespeste.png" width="226" height="118" alt="ParesPeste" style="display:block;width:100%;height:auto;border:0;border-radius:12px;color:#0060c0;font:800 16px/2 'Trebuchet MS',Arial,sans-serif;"></a></td>
+                <td width="50%" style="padding-left:6px;"><a href="https://bombardo.v3d1.com" style="text-decoration:none;"><img src="https://bombardo.v3d1.com/correo/bombardo.png" width="226" height="118" alt="Bombardo" style="display:block;width:100%;height:auto;border:0;border-radius:12px;color:#0060c0;font:800 16px/2 'Trebuchet MS',Arial,sans-serif;"></a></td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+      </table>
+      <p style="max-width:480px;margin:18px auto 0;font:13px/1.5 Arial,Helvetica,sans-serif;color:#5c5b70;">{{ if eq $l "en" }}If you didn’t ask for this, ignore this email: your password stays the same{{ else if eq $l "fr" }}Si ce n’est pas toi, ignore cet e-mail : ton mot de passe ne change pas{{ else if eq $l "pt" }}Se não foi você, ignore este e-mail: sua senha continua a mesma{{ else if eq $l "it" }}Se non sei stato tu, ignora questa email: la tua password non cambia{{ else if eq $l "de" }}Warst du das nicht? Dann ignoriere diese E-Mail: Dein Passwort bleibt gleich{{ else }}Si no lo pediste tú, ignora este correo: tu contraseña no cambia{{ end }}<br><a href="https://www.v3d1.com" style="color:#5c5b70;">v3d1.com</a></p>
+    </td>
+  </tr>
+</table>
+</body>
+</html>

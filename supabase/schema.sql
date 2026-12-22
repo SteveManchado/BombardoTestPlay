@@ -32,7 +32,9 @@ alter table public.bombardo_profiles
   add column if not exists streak_best integer not null default 0,
   -- monedas ganadas jugando hoy (hay un tope diario)
   add column if not exists coins_on date,
-  add column if not exists coins_today integer not null default 0;
+  add column if not exists coins_today integer not null default 0,
+  -- quien desarrolla el juego: tiene todos los objetos. Solo se marca a mano desde Supabase
+  add column if not exists dev boolean not null default false;
 
 -- Cada persona solo puede ver, crear y cambiar su propia fila
 alter table public.bombardo_profiles enable row level security;
@@ -278,6 +280,11 @@ insert into public.bombardo_goals (id, metric, goal, coins, items) values
   ('owned-40', 'owned', 40, 2000, '{title:coleccionista}')
 on conflict (id) do update set metric = excluded.metric, goal = excluded.goal, coins = excluded.coins, items = excluded.items;
 -- </catálogo>
+
+-- Al ejecutar esto con objetos nuevos en el catálogo, también le llegan a quien desarrolla
+update public.bombardo_profiles p
+  set owned = p.owned || array(select i.id from public.bombardo_items i where i.price is distinct from 0 and not i.id = any (p.owned) order by i.id)
+  where p.dev;
 
 -- El día de los registros, las rachas y el tope de monedas
 create or replace function public.bombardo_today() returns date language sql stable set search_path = '' as $$
