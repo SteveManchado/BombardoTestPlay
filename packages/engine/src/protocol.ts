@@ -1,7 +1,10 @@
 import type { Dir, ItemKind } from './field';
 import type { MatchResult } from './match';
 
-export type Mode = 'pvp' | 'coop';
+/** Batalla, guerra (todos contra todos), guerra por equipos y campaña. */
+export type Mode = 'pvp' | 'war' | 'teams' | 'coop';
+/** 1: rojo. 2: azul. 0: sin equipos. */
+export type Team = 0 | 1 | 2;
 export const THEMES = ['grass', 'wood', 'desert', 'snow'] as const;
 export type Theme = (typeof THEMES)[number];
 /** Enemigos de la campaña. */
@@ -20,6 +23,7 @@ export interface PlayerView {
   color: number;
   ready: boolean;
   online: boolean;
+  team: Team;
 }
 
 export interface RoomView {
@@ -73,6 +77,8 @@ export interface FighterSnap {
 
 export interface FieldSnap {
   theme: Theme;
+  cols: number;
+  rows: number;
   /** Una cifra por casilla: 0 vacío, 1 muro, 2 ladrillo */
   grid: string;
   items: [cell: number, kind: ItemKind][];
@@ -103,6 +109,7 @@ export type ClientMsg =
   | { t: 'ready'; ready: boolean }
   | { t: 'settings'; settings: Partial<Settings> }
   | { t: 'mode'; mode: Mode }
+  | { t: 'team'; team: Team }
   | { t: 'start' }
   | { t: 'again' }
   | { t: 'step'; e: number; d: Dir }

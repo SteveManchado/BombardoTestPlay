@@ -22,9 +22,13 @@ export const COLORS = [
   { name: 'Amarillo', hex: '#f2c230' },
   { name: 'Morado', hex: '#a566d6' },
   { name: 'Cian', hex: '#35c4c9' },
+  { name: 'Naranja', hex: '#ef8033' },
+  { name: 'Rosa', hex: '#f27db4' },
   { name: 'Enemigo', hex: '#7d8597' },
 ] as const;
 export const ENEMY_COLOR = COLOR_COUNT;
+/** Por equipos, todos visten el color del suyo: 1 es el rojo y 2 el azul. */
+export const TEAMS = { 1: { name: 'rojo', color: 0 }, 2: { name: 'azul', color: 1 } } as const;
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const CODE_LENGTH = 5;

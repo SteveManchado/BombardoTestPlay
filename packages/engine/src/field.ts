@@ -1,4 +1,4 @@
-import { BRICK_DENSITY, COLS, ROWS } from './constants';
+import { BRICK_DENSITY, COLS_MAX } from './constants';
 import { pick, type Rng } from './rng';
 
 export const Cell = { Empty: 0, Wall: 1, Brick: 2 } as const;
@@ -16,15 +16,18 @@ export const DELTA: Record<Dir, readonly [number, number]> = {
   right: [1, 0],
 };
 
-/** Una casilla se identifica con un solo número: fila * columnas + columna. */
-export const cellAt = (c: number, r: number) => r * COLS + c;
-export const colOf = (cell: number) => cell % COLS;
-export const rowOf = (cell: number) => Math.floor(cell / COLS);
+/**
+ * Una casilla se identifica con un solo número. Las filas miden siempre COLS_MAX, también en los
+ * mapas pequeños (lo que sobra es muro): así el número vale igual en todos los modos.
+ */
+export const cellAt = (c: number, r: number) => r * COLS_MAX + c;
+export const colOf = (cell: number) => cell % COLS_MAX;
+export const rowOf = (cell: number) => Math.floor(cell / COLS_MAX);
 
 /** La casilla vecina (el borde del mapa siempre es muro, así que nunca se sale). */
 export function neighbour(cell: number, dir: Dir): number {
   const [dc, dr] = DELTA[dir];
-  return cell + dr * COLS + dc;
+  return cell + dr * COLS_MAX + dc;
 }
 
 export interface Field {
@@ -34,6 +37,8 @@ export interface Field {
 }
 
 export interface FieldOptions {
+  cols: number;
+  rows: number;
   /** Probabilidad de que un ladrillo esconda un objeto (0 a 1). */
   density: number;
   items: readonly ItemKind[];
@@ -41,19 +46,19 @@ export interface FieldOptions {
   spawns: readonly number[];
 }
 
-export function isWall(c: number, r: number) {
-  return r === 0 || c === 0 || r === ROWS - 1 || c === COLS - 1 || (r % 2 === 0 && c % 2 === 0);
+export function isWall(c: number, r: number, cols: number, rows: number) {
+  return r === 0 || c === 0 || r >= rows - 1 || c >= cols - 1 || (r % 2 === 0 && c % 2 === 0);
 }
 
-export function generateField(rng: Rng, { density, items, spawns }: FieldOptions): Field {
+export function generateField(rng: Rng, { cols, rows, density, items, spawns }: FieldOptions): Field {
   const grid: Cell[] = [];
   const hidden = new Map<number, ItemKind>();
   const free = (c: number, r: number) =>
     spawns.some((s) => Math.abs(colOf(s) - c) + Math.abs(rowOf(s) - r) <= 2);
 
-  for (let r = 0; r < ROWS; r++) {
-    for (let c = 0; c < COLS; c++) {
-      if (isWall(c, r)) grid.push(Cell.Wall);
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < COLS_MAX; c++) {
+      if (isWall(c, r, cols, rows)) grid.push(Cell.Wall);
       else if (free(c, r) || rng() >= BRICK_DENSITY) grid.push(Cell.Empty);
       else {
         grid.push(Cell.Brick);

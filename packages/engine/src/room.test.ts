@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { Room, RuleError } from './index';
+import { Room, RuleError, type Mode } from './index';
 
-function room(n: number, mode: 'pvp' | 'coop' = 'pvp') {
+function room(n: number, mode: Mode = 'pvp') {
   const r = new Room('ABCDE');
   for (let i = 1; i <= n; i++) r.join(`s${i}`, `Jug${i}`, 0, mode);
   return r;
@@ -70,5 +70,27 @@ describe('sala', () => {
     const r = room(1);
     r.configure('s1', { density: 99, theme: 'x' as never, items: ['fire', 'nuke' as never] });
     expect(r.settings).toEqual({ theme: 'random', density: 0.25, items: ['fire'] });
+  });
+
+  it('por equipos reparte parejo, deja cambiarse y no empieza si están desparejos', () => {
+    const r = room(4, 'teams');
+    expect(r.members.map((m) => m.team)).toEqual([1, 2, 1, 2]);
+    expect(r.max).toBe(8);
+    for (const m of r.members) r.ready(m.id, true);
+    expect(r.blocked()).toBeNull();
+    r.joinTeam('s2', 1);
+    expect(r.blocked()).toMatch(/desparejos/);
+    for (const id of ['s5', 's6']) expect(r.join(id, id, 0, 'pvp').team).toBe(2);
+    r.joinTeam('s4', 1);
+    expect(() => r.joinTeam('s5', 1)).toThrow('completo');
+  });
+
+  it('en la guerra caben 8 con colores distintos, y no se puede bajar a un modo donde no caben', () => {
+    const r = room(8, 'war');
+    expect(new Set(r.members.map((m) => m.color)).size).toBe(8);
+    expect(() => r.join('s9', 'X', 0, 'war')).toThrow('llena');
+    expect(() => r.setMode('s1', 'pvp')).toThrow('4 jugadores');
+    r.setMode('s1', 'teams');
+    expect(r.members.filter((m) => m.team === 1)).toHaveLength(4);
   });
 });

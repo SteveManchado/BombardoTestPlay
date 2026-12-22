@@ -1,24 +1,22 @@
 import {
   BOMBS_BASE,
   BOT_SPEED,
-  COLS,
   COOP_BOTS,
   COUNTDOWN_TICKS,
   ENEMIES,
   FLAME_TICKS,
   FUSE_TICKS,
+  MODES,
   QUEUE_MAX,
   RANGE_BASE,
   RESPAWN_TICKS,
-  ROUND_TICKS,
-  ROWS,
   SHIELD_TICKS,
   SPEED_BASE,
   SPEED_MAX,
   SPEED_STEP,
   TICK_RATE,
   TILE,
-  WIN_SCORE,
+  type ModeRules,
 } from './constants';
 import { thinkBot } from './bots';
 import {
@@ -33,7 +31,7 @@ import {
   type Field,
   type ItemKind,
 } from './field';
-import { THEMES, type EnemyKind, type FieldSnap, type FighterSnap, type GameEvent, type Mode, type Theme, type TickSnap } from './protocol';
+import { THEMES, type EnemyKind, type FieldSnap, type FighterSnap, type GameEvent, type Mode, type Team, type Theme, type TickSnap } from './protocol';
 import { createRng, type Rng } from './rng';
 
 type Order = { kind: 'step'; dir: Dir } | { kind: 'bomb'; cell: number };
@@ -44,7 +42,7 @@ export interface Fighter {
   bot: boolean;
   /** Qué enemigo de la campaña es (null: un jugador, o un bot que juega como tal). */
   enemy: EnemyKind | null;
-  /** En la campaña todos los humanos comparten equipo; en PvP cada quien va por su cuenta. */
+  /** En la campaña todos los humanos comparten equipo; sin equipos, cada quien va por su cuenta. */
   team: number;
   spawn: number;
   /** Va de `from` a `to`; quieto, las dos son la misma casilla. */
@@ -91,23 +89,35 @@ export interface MatchOptions {
   theme: Theme;
   density: number;
   items: readonly ItemKind[];
-  players: readonly { slot: number; bot?: boolean }[];
+  /** `team` solo cuenta en el modo por equipos. */
+  players: readonly { slot: number; bot?: boolean; team?: Team }[];
 }
 
-/** `winner`: puesto del ganador, 'team' o 'bots' en campaña, null si hubo empate. */
+/** `winner`: puesto del ganador, equipo ganador, 'team' o 'bots' en campaña, null si hubo empate. */
 export interface MatchResult {
-  winner: number | 'team' | 'bots' | null;
+  winner: number | 'red' | 'blue' | 'team' | 'bots' | null;
   reason: 'score' | 'time' | 'cleared' | 'wiped' | 'abandoned';
 }
 
-const PVP_SPAWNS: Record<number, number> = {
-  1: cellAt(1, 1),
-  2: cellAt(COLS - 2, ROWS - 2),
-  3: cellAt(COLS - 2, 1),
-  4: cellAt(1, ROWS - 2),
-};
-const COOP_SPAWNS: Record<number, number> = { 1: cellAt(1, 1), 2: cellAt(1, ROWS - 2) };
-const BOT_SPAWNS = [cellAt(COLS - 2, 1), cellAt(COLS - 2, ROWS - 2), cellAt(9, 5)];
+/** Las esquinas y, en la guerra, también la mitad de cada lado. El puesto 1 sale de la primera. */
+function openSpawns({ cols, rows, max }: ModeRules) {
+  const [right, bottom, midC, midR] = [cols - 2, rows - 2, (cols - 1) / 2, (rows - 1) / 2];
+  return [
+    cellAt(1, 1),
+    cellAt(right, bottom),
+    cellAt(right, 1),
+    cellAt(1, bottom),
+    cellAt(midC, 1),
+    cellAt(midC, bottom),
+    cellAt(1, midR),
+    cellAt(right, midR),
+  ].slice(0, max);
+}
+/** Cada equipo sale de su lado: el rojo a la izquierda y el azul a la derecha. */
+const TEAM_ROWS = [1, 11, 4, 8];
+const teamSpawns = ({ cols }: ModeRules, team: number) => TEAM_ROWS.map((r) => cellAt(team === 1 ? 1 : cols - 2, r));
+const COOP_SPAWNS = [cellAt(1, 1), cellAt(1, MODES.coop.rows - 2)];
+const BOT_SPAWNS = [cellAt(MODES.coop.cols - 2, 1), cellAt(MODES.coop.cols - 2, MODES.coop.rows - 2), cellAt(9, 5)];
 
 /**
  * Una partida. Es la única autoridad: los jugadores piden pasos y bombas, y aquí se decide
@@ -115,6 +125,8 @@ const BOT_SPAWNS = [cellAt(COLS - 2, 1), cellAt(COLS - 2, ROWS - 2), cellAt(9, 5
  */
 export class Match {
   readonly mode: Mode;
+  readonly rules: ModeRules;
+  readonly lastTick: number;
   readonly rng: Rng;
   theme: Theme;
   tick = -COUNTDOWN_TICKS;
@@ -130,27 +142,32 @@ export class Match {
 
   constructor(private readonly options: MatchOptions) {
     this.mode = options.mode;
+    this.rules = MODES[options.mode];
+    this.lastTick = this.rules.seconds * TICK_RATE;
     this.theme = options.theme;
     this.rng = createRng(options.seed);
-    this.fighters = options.players.map((p) =>
-      this.createFighter(p.slot, !!p.bot, (this.mode === 'coop' ? COOP_SPAWNS : PVP_SPAWNS)[p.slot]),
-    );
+    const spawns = this.mode === 'coop' ? COOP_SPAWNS : openSpawns(this.rules);
+    const sides: Record<number, number[]> = { 1: teamSpawns(this.rules, 1), 2: teamSpawns(this.rules, 2) };
+    this.fighters = options.players.map((p) => {
+      const spawn = this.mode === 'teams' ? sides[p.team || 1].shift()! : spawns[p.slot - 1];
+      return this.createFighter(p.slot, !!p.bot, spawn, this.mode === 'teams' ? p.team || 1 : this.mode === 'coop' ? 1 : p.slot);
+    });
     if (this.mode === 'coop') {
       const kinds = Object.keys(ENEMIES) as EnemyKind[];
       for (let i = 0; i < COOP_BOTS; i++) {
         const [enemy] = kinds.splice(Math.floor(this.rng() * kinds.length), 1);
-        this.fighters.push(this.createFighter(-(i + 1), true, BOT_SPAWNS[i], enemy));
+        this.fighters.push(this.createFighter(-(i + 1), true, BOT_SPAWNS[i], -1, enemy));
       }
     }
     this.field = this.newField();
   }
 
-  private createFighter(slot: number, bot: boolean, spawn: number, enemy: EnemyKind | null = null): Fighter {
+  private createFighter(slot: number, bot: boolean, spawn: number, team: number, enemy: EnemyKind | null = null): Fighter {
     return {
       slot,
       bot,
       enemy,
-      team: this.mode === 'coop' ? (bot ? -1 : 1) : slot,
+      team,
       spawn,
       from: spawn,
       to: spawn,
@@ -173,8 +190,10 @@ export class Match {
   }
 
   private newField() {
-    const spawns = this.mode === 'coop' ? this.fighters.map((f) => f.spawn) : Object.values(PVP_SPAWNS);
-    return generateField(this.rng, { density: this.options.density, items: this.options.items, spawns });
+    // Las salidas sin dueño también quedan libres: el mapa es igual de justo con menos jugadores
+    const spawns = this.fighters.map((f) => f.spawn).concat(this.mode === 'coop' || this.mode === 'teams' ? [] : openSpawns(this.rules));
+    const { cols, rows } = this.rules;
+    return generateField(this.rng, { cols, rows, density: this.options.density, items: this.options.items, spawns });
   }
 
   fighter(slot: number) {
@@ -226,8 +245,16 @@ export class Match {
     this.fighters = this.fighters.filter((f) => f.slot !== slot);
     if (this.result) return;
     const humans = this.fighters.filter((f) => f.team !== -1);
-    if (this.mode === 'pvp' && humans.length < 2) this.finish(humans[0]?.slot ?? null, 'abandoned');
-    else if (this.mode === 'coop' && !humans.length) this.finish('bots', 'abandoned');
+    if (this.mode === 'coop') {
+      if (!humans.length) this.finish('bots', 'abandoned');
+    } else if (new Set(humans.map((f) => f.team)).size < 2) {
+      this.finish(humans.length ? this.sideOf(humans[0].team) : null, 'abandoned');
+    }
+  }
+
+  /** Quién gana cuando gana `team`: sin equipos, el equipo es el propio puesto. */
+  private sideOf(team: number): MatchResult['winner'] {
+    return this.mode === 'teams' ? (team === 1 ? 'red' : 'blue') : team;
   }
 
   // ----- avance -----
@@ -370,19 +397,21 @@ export class Match {
       const alive = (team: number) => this.fighters.some((f) => f.team === team && f.alive);
       if (!alive(1)) this.finish('bots', 'wiped');
       else if (!alive(-1)) this.finish('team', 'cleared');
-      else if (this.tick >= ROUND_TICKS) this.finish('bots', 'time');
+      else if (this.tick >= this.lastTick) this.finish('bots', 'time');
       return;
     }
-    const best = Math.max(...this.fighters.map((f) => f.score));
-    const timeUp = this.tick >= ROUND_TICKS;
-    if (best < WIN_SCORE && !timeUp) return;
-    const top = this.fighters.filter((f) => f.score === best);
-    this.finish(top.length === 1 ? top[0].slot : null, best >= WIN_SCORE ? 'score' : 'time');
+    const totals = new Map<number, number>();
+    for (const f of this.fighters) totals.set(f.team, (totals.get(f.team) ?? 0) + f.score);
+    const best = Math.max(...totals.values());
+    const { goal } = this.rules;
+    if (best < goal && this.tick < this.lastTick) return;
+    const top = [...totals].filter(([, points]) => points === best);
+    this.finish(top.length === 1 ? this.sideOf(top[0][0]) : null, best >= goal ? 'score' : 'time');
   }
 
-  /** En PvP, cuando ya no quedan ladrillos se pasa al siguiente mapa. */
+  /** Fuera de la campaña, cuando ya no quedan ladrillos se pasa al siguiente mapa. */
   private renewField() {
-    if (this.mode !== 'pvp' || this.field.grid.includes(Cell.Brick)) return;
+    if (this.mode === 'coop' || this.field.grid.includes(Cell.Brick)) return;
     this.theme = THEMES[(THEMES.indexOf(this.theme) + 1) % THEMES.length];
     this.bombs = [];
     this.flames = [];
@@ -403,6 +432,8 @@ export class Match {
   fieldSnap(): FieldSnap {
     return {
       theme: this.theme,
+      cols: this.rules.cols,
+      rows: this.rules.rows,
       grid: this.field.grid.join(''),
       items: [...this.items],
       bombs: this.bombs.map((b) => [b.cell, b.owner, b.at]),
@@ -434,7 +465,7 @@ export class Match {
   snapshot(full = false): TickSnap {
     return {
       n: this.tick,
-      left: Math.max(0, Math.ceil((ROUND_TICKS - Math.max(0, this.tick)) / TICK_RATE)),
+      left: Math.max(0, Math.ceil((this.lastTick - Math.max(0, this.tick)) / TICK_RATE)),
       f: this.fighters.map((f) => this.fighterSnap(f)),
       ...(this.events.length && !full ? { ev: this.events } : {}),
       ...(full || this.fieldDirty ? { field: this.fieldSnap() } : {}),

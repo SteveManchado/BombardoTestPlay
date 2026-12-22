@@ -1,4 +1,4 @@
-import { COLS, Cell, FUSE_TICKS, ROWS, TICK_RATE, TILE, colOf, rowOf, type Dir } from '@bb/engine';
+import { Cell, FUSE_TICKS, TICK_RATE, TILE, colOf, rowOf, type Dir } from '@bb/engine';
 import { COLORS } from '../config';
 import type { Scene } from './client';
 import {
@@ -20,9 +20,7 @@ import {
 
 /** El motor mide en casillas de 32; aquí se dibujan a 64, que es la resolución del arte. */
 const S = 2;
-const T = TILE * S;
-export const WIDTH = COLS * T;
-export const HEIGHT = ROWS * T;
+export const T = TILE * S;
 /** Cuánto sobresalen los personajes por encima de su casilla. */
 const LIFT = 7;
 /** Giro de los brazos de la explosión, en el orden de DIRS (arriba, abajo, izquierda, derecha). */
@@ -52,6 +50,7 @@ export function draw(ctx: CanvasRenderingContext2D, sprites: Sprites, scene: Sce
   ctx.imageSmoothingEnabled = false;
 
   scene.cells.forEach((cell, i) => {
+    if (colOf(i) >= scene.field.cols) return;
     at(maps, [0, row], i);
     if (cell !== Cell.Empty) at(maps, [cell === Cell.Wall ? 1 : 2, row], i);
   });

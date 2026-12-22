@@ -1,9 +1,9 @@
 import { Server, routePartykitRequest, type Connection, type WSMessage } from 'partyserver';
 import {
   CHAT_MAX,
-  COLS,
+  COLS_MAX,
   DIRS,
-  ROWS,
+  ROWS_MAX,
   Room as GameRoom,
   RuleError,
   TICK_MS,
@@ -192,7 +192,7 @@ export class Room extends Server<Env> {
       }
       case 'bomb': {
         const me = room.member(id);
-        if (me && Number.isInteger(msg.c) && msg.c >= 0 && msg.c < COLS * ROWS) room.match?.bomb(me.slot, msg.e, msg.c);
+        if (me && Number.isInteger(msg.c) && msg.c >= 0 && msg.c < COLS_MAX * ROWS_MAX) room.match?.bomb(me.slot, msg.e, msg.c);
         return;
       }
       case 'chat': {
@@ -220,6 +220,9 @@ export class Room extends Server<Env> {
         break;
       case 'mode':
         room.setMode(id, msg.mode);
+        break;
+      case 'team':
+        room.joinTeam(id, msg.team);
         break;
       case 'again':
         room.again(id);

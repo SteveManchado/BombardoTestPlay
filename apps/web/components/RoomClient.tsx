@@ -11,12 +11,14 @@ import { Arena } from './Arena';
 import { Lobby } from './Lobby';
 import { ProfileFields } from './bits';
 
+const MODE_PARAM: Record<string, Mode> = { guerra: 'war', equipos: 'teams', campana: 'coop' };
+
 /** Lee de la dirección a qué sala vas. */
 export function RoomPage() {
   const [target, setTarget] = useState<{ code: string; mode: Mode } | null>(null);
   useEffect(() => {
     const code = normalizeCode(location.pathname.split('/')[2] ?? '');
-    setTarget({ code, mode: new URLSearchParams(location.search).get('modo') === 'campana' ? 'coop' : 'pvp' });
+    setTarget({ code, mode: MODE_PARAM[new URLSearchParams(location.search).get('modo') ?? ''] ?? 'pvp' });
   }, []);
   if (!target) return null;
   if (target.code.length !== CODE_LENGTH) {

@@ -4,12 +4,16 @@ import { useSyncExternalStore } from 'react';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
 import { COLOR_COUNT, NAME_MAX } from '@bb/engine';
 import { SUPABASE_KEY, SUPABASE_URL } from './config';
-import { STATS, cleanStats, getSaved, onSaved, replaceSaved, resetSaved, type Saved, type Stats } from './profile';
+import { STATS, cleanStats, getSaved, onSaved, replaceSaved, resetSaved, type Profile, type Saved, type Stats } from './profile';
 
-// Cuentas con Supabase. Lo que se guarda (nombre, color y marcador) vive en la tabla `profiles`,
-// y las reglas de supabase/schema.sql hacen que cada persona solo pueda ver y tocar su fila.
+// Cuenta V3D1: el registro (Supabase Auth) es el mismo para todos los juegos y cada juego guarda su
+// perfil en su propia tabla. La de aquí es `bombardo_profiles` (nombre, color y marcador), y las reglas de supabase/schema.sql hacen que cada persona solo pueda ver y tocar su fila.
 
 export const authEnabled = !!(SUPABASE_URL && SUPABASE_KEY);
+
+const TABLE = 'bombardo_profiles';
+/** Marca en la cuenta desde qué juego se creó. */
+const GAME = 'bombardo';
 
 let client: Promise<SupabaseClient> | null = null;
 /** La librería solo se descarga si hay cuentas activadas. */
@@ -22,10 +26,12 @@ function supa(): Promise<SupabaseClient> {
 interface AuthState {
   ready: boolean;
   user: User | null;
+  /** La cuenta ya existía (de otro juego) y todavía no tiene perfil de Bombardo. */
+  setup: boolean;
   /** No se pudo guardar o traer tu perfil. */
   error: string | null;
 }
-const START: AuthState = { ready: !authEnabled, user: null, error: null };
+const START: AuthState = { ready: !authEnabled, user: null, setup: false, error: null };
 let state = START;
 const listeners = new Set<() => void>();
 const set = (patch: Partial<AuthState>) => {
@@ -45,7 +51,7 @@ async function push() {
   if (!synced) return;
   const { name, color, stats } = getSaved();
   const row = { id: synced, username: name.trim().slice(0, NAME_MAX) || null, color, stats, updated_at: new Date().toISOString() };
-  const { error } = await (await supa()).from('profiles').upsert(row);
+  const { error } = await (await supa()).from(TABLE).upsert(row);
   set({ error: error?.message ?? null });
 }
 
@@ -67,13 +73,35 @@ export function mergeSaved(local: Saved, remote: { username: string | null; colo
 }
 
 async function pull(user: User) {
-  const { data, error } = await (await supa()).from('profiles').select('username,color,stats').eq('id', user.id).maybeSingle();
+  const { data, error } = await (await supa()).from(TABLE).select('username,color,stats').eq('id', user.id).maybeSingle();
   if (state.user?.id !== user.id) return;
   if (error) return set({ error: error.message });
-  const merged = mergeSaved(getSaved(), data, user.id);
-  if (!data && !merged.name) merged.name = String(user.user_metadata?.name ?? '').slice(0, NAME_MAX);
+  const local = getSaved();
+  const merged = mergeSaved(local, data, user.id);
+  merged.name ||= accountName(user);
+  if (!data && local.account !== user.id && !(user.user_metadata?.game === GAME && merged.name)) {
+    // Lo jugado como invitado espera aquí hasta que termine su perfil
+    if (local.account) resetSaved();
+    return set({ setup: true });
+  }
   synced = user.id;
   replaceSaved(merged);
+  await push();
+}
+
+/** El nombre con el que se registró en V3D1, para proponerlo. */
+export const accountName = (user: User) =>
+  String(user.user_metadata?.name ?? '')
+    .trim()
+    .slice(0, NAME_MAX);
+
+/** Crea el perfil de Bombardo de una cuenta que venía de otro juego. */
+export async function finishSetup(profile: Profile) {
+  const { user } = state;
+  if (!user || !state.setup) return;
+  synced = user.id;
+  replaceSaved({ ...mergeSaved(getSaved(), null, user.id), ...profile });
+  set({ setup: false });
   await push();
 }
 
@@ -95,7 +123,7 @@ export function startAuth() {
       sb.auth.onAuthStateChange((_event, session) => {
         const user = session?.user ?? null;
         const changed = user?.id !== state.user?.id;
-        set({ user, ready: true });
+        set({ user, ready: true, setup: !changed && state.setup });
         // fuera de este aviso: Supabase no deja hacer consultas mientras lo entrega
         if (user && changed) setTimeout(() => void pull(user), 0);
         if (!user) {
@@ -122,12 +150,14 @@ export function useAuth(): AuthState {
 
 const back = (query = '') => `${location.origin}/cuenta${query}`;
 
+const HAS_ACCOUNT = 'Ese correo ya tiene cuenta V3D1: inicia sesión con la misma contraseña que usas en ParesPeste o en Bombardo';
+
 function explain(e: { message: string } | null): string | null {
   if (!e) return null;
   const m = e.message;
   if (/invalid login credentials/i.test(m)) return 'Correo o contraseña incorrectos';
   if (/email not confirmed/i.test(m)) return 'Confirma tu correo antes de entrar: revisa tu bandeja de entrada';
-  if (/already (been )?registered|already exists/i.test(m)) return 'Ese correo ya tiene cuenta, prueba a iniciar sesión';
+  if (/already (been )?registered|already exists/i.test(m)) return HAS_ACCOUNT;
   if (/different from the old/i.test(m)) return 'Esa ya es tu contraseña, elige otra';
   if (/password/i.test(m)) return 'Elige una contraseña más larga o más difícil de adivinar';
   if (/rate limit|too many|security purposes/i.test(m)) return 'Demasiados intentos, espera un momento';
@@ -137,7 +167,11 @@ function explain(e: { message: string } | null): string | null {
 
 export async function signUp(email: string, password: string) {
   const { name } = getSaved();
-  const { data, error } = await (await supa()).auth.signUp({ email, password, options: { emailRedirectTo: back(), data: { name } } });
+  const { data, error } = await (
+    await supa()
+  ).auth.signUp({ email, password, options: { emailRedirectTo: back(), data: { name, game: GAME } } });
+  // Con la confirmación por correo activada, Supabase no da error si ya existía: devuelve una cuenta sin identidades
+  if (!error && data.user?.identities?.length === 0) return { error: HAS_ACCOUNT, confirm: false };
   return { error: explain(error), confirm: !error && !data.session };
 }
 
@@ -162,7 +196,7 @@ export async function signOut() {
   if (timer) await push();
   synced = null;
   await (await supa()).auth.signOut({ scope: 'local' });
-  resetSaved();
+  if (getSaved().account) resetSaved();
 }
 
 /** ¿Está activado «Continuar con Google» en Supabase? */

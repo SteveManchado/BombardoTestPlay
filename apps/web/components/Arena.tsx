@@ -1,8 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { TICK_RATE, type Dir, type FighterSnap, type RoomView } from '@bb/engine';
-import { COLORS } from '@/lib/config';
+import { MODES, TICK_RATE, type Dir, type FighterSnap, type RoomView, type Team } from '@bb/engine';
+import { COLORS, TEAMS } from '@/lib/config';
 import type { GameClient } from '@/lib/game/client';
 import { toggleMuted, useMuted } from '@/lib/sound';
 import { Icon, Soldier } from './bits';
@@ -77,18 +77,36 @@ export function Arena({ conn, room }: { conn: Conn; room: RoomView }) {
     };
   }, [game, playing]);
 
-  const colorOf = (slot: number) => room.players.find((p) => p.slot === slot)?.color ?? 0;
+  // Los equipos no cambian en plena partida: quien se fue sigue con su color mientras se vea
+  const known = useRef(new Map<number, number>());
+  for (const p of room.players) known.current.set(p.slot, uniform(p));
+  const colorOf = (slot: number) => known.current.get(slot) ?? 0;
+  const { cols, rows, seconds, goal } = MODES[room.mode];
+  const total = (team: Team) => room.players.reduce((n, p) => n + (p.team === team ? (hud?.scores[p.slot] ?? 0) : 0), 0);
 
   return (
-    <main className="arena">
+    <main
+      className="arena"
+      data-many={room.mode === 'war' && room.players.length > 4}
+      style={{ '--cols': cols, '--rows': rows } as React.CSSProperties}
+    >
       <div className="hud">
         <ul>
-          {room.players.map((p) => (
-            <li key={p.slot} style={{ '--c': COLORS[p.color].hex } as React.CSSProperties} data-away={!p.online}>
-              <span>{p.name}</span>
-              <strong>{hud?.scores[p.slot] ?? 0}</strong>
-            </li>
-          ))}
+          {room.mode === 'teams'
+            ? ([1, 2] as const).map((t) => (
+                <li key={t} className="team" style={{ '--c': COLORS[TEAMS[t].color].hex } as React.CSSProperties}>
+                  <span>Equipo {TEAMS[t].name}</span>
+                  <strong>
+                    {total(t)} <small>de {goal}</small>
+                  </strong>
+                </li>
+              ))
+            : room.players.map((p) => (
+                <li key={p.slot} style={{ '--c': COLORS[p.color].hex } as React.CSSProperties} data-away={!p.online}>
+                  <span>{p.name}</span>
+                  <strong>{hud?.scores[p.slot] ?? 0}</strong>
+                </li>
+              ))}
           {room.mode === 'coop' && (
             <li style={{ '--c': COLORS.at(-1)!.hex } as React.CSSProperties}>
               <span>Enemigos</span>
@@ -97,7 +115,7 @@ export function Arena({ conn, room }: { conn: Conn; room: RoomView }) {
           )}
         </ul>
         <strong className="clock" data-low={!!hud && hud.left <= 10} aria-label="Segundos restantes">
-          {hud?.left ?? 120}
+          {hud?.left ?? seconds}
         </strong>
       </div>
 
@@ -128,8 +146,11 @@ export function Arena({ conn, room }: { conn: Conn; room: RoomView }) {
   );
 }
 
+/** El color que se ve en el tablero: por equipos, el del equipo. */
+const uniform = (p: { color: number; team: Team }) => (p.team ? TEAMS[p.team].color : p.color);
+
 const REASONS = {
-  score: 'Llegó primero a la meta de puntos',
+  score: 'La meta de puntos se alcanzó antes de tiempo',
   time: 'Se acabó el tiempo',
   cleared: 'No quedó ni un enemigo',
   wiped: 'No quedó ningún jugador en pie',
@@ -140,9 +161,13 @@ function Result({ conn, room }: { conn: Conn; room: RoomView }) {
   const r = room.result;
   if (!r) return null;
   const winner = room.players.find((p) => p.slot === r.winner);
-  const heroes = r.winner === 'team' ? room.players : winner ? [winner] : [];
-  const title =
-    r.winner === 'team'
+  const side = r.winner === 'red' ? 1 : r.winner === 'blue' ? 2 : null;
+  const heroes = side ? room.players.filter((p) => p.team === side) : r.winner === 'team' ? room.players : winner ? [winner] : [];
+  const title = side
+    ? heroes.some((p) => p.slot === room.you)
+      ? '¡Ganó tu equipo!'
+      : `Ganó el equipo ${TEAMS[side].name}`
+    : r.winner === 'team'
       ? '¡Campaña superada!'
       : r.winner === 'bots'
         ? 'Ganaron los bots'
@@ -156,7 +181,7 @@ function Result({ conn, room }: { conn: Conn; room: RoomView }) {
       {heroes.length > 0 && (
         <div className="heroes">
           {heroes.map((p) => (
-            <Soldier key={p.slot} color={p.color} cheer size={128} />
+            <Soldier key={p.slot} color={uniform(p)} cheer size={heroes.length > 2 ? 80 : 128} />
           ))}
         </div>
       )}

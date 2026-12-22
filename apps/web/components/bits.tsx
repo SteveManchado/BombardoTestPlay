@@ -65,11 +65,14 @@ export function ProfileFields({
   onChange,
   taken = [],
   disabled = false,
+  uniform = true,
 }: {
   value: Profile;
   onChange: (p: Profile) => void;
   taken?: number[];
   disabled?: boolean;
+  /** Si se puede elegir color. */
+  uniform?: boolean;
 }) {
   return (
     <fieldset className="profile" disabled={disabled}>
@@ -84,19 +87,21 @@ export function ProfileFields({
           onChange={(e) => onChange({ name: e.target.value, color: value.color })}
         />
       </label>
-      <div className="swatches" role="group" aria-label="Tu color">
-        {COLORS.slice(0, COLOR_COUNT).map((c, i) => (
-          <button
-            key={c.name}
-            type="button"
-            aria-label={c.name}
-            aria-pressed={value.color === i}
-            disabled={taken.includes(i)}
-            style={{ background: c.hex }}
-            onClick={() => onChange({ name: value.name, color: i })}
-          />
-        ))}
-      </div>
+      {uniform && (
+        <div className="swatches" role="group" aria-label="Tu color">
+          {COLORS.slice(0, COLOR_COUNT).map((c, i) => (
+            <button
+              key={c.name}
+              type="button"
+              aria-label={c.name}
+              aria-pressed={value.color === i}
+              disabled={taken.includes(i)}
+              style={{ background: c.hex }}
+              onClick={() => onChange({ name: value.name, color: i })}
+            />
+          ))}
+        </div>
+      )}
     </fieldset>
   );
 }

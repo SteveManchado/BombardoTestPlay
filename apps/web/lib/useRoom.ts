@@ -18,11 +18,13 @@ function onFx(fx: Fx) {
 }
 
 /** Suma la partida que acaba de terminar a tu marcador. */
-function record({ mode, result, you }: RoomView) {
+function record({ mode, result, you, players }: RoomView) {
   if (!result) return;
+  const team = players.find((p) => p.slot === you)?.team;
+  const won = result.winner === you || (result.winner === 'red' && team === 1) || (result.winner === 'blue' && team === 2);
   const points = Math.max(0, result.scores[you] ?? 0);
   if (mode === 'coop') addStats({ campaigns: 1, cleared: result.winner === 'team' ? 1 : 0, points });
-  else addStats({ battles: 1, wins: result.winner === you ? 1 : 0, points });
+  else addStats({ battles: 1, wins: won ? 1 : 0, points });
 }
 
 /** Conexión con una sala. Entra en cuanto hay perfil y vuelve sola si se corta. */

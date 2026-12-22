@@ -1,7 +1,7 @@
-import { COLOR_COUNT, MAX_PLAYERS, NAME_MAX } from './constants';
+import { COLOR_COUNT, MODES, NAME_MAX, TEAM_MAX } from './constants';
 import { ITEM_KINDS } from './field';
 import { Match } from './match';
-import { THEMES, type Mode, type Phase, type RoomView, type Settings } from './protocol';
+import { THEMES, type Mode, type Phase, type RoomView, type Settings, type Team } from './protocol';
 
 /** Algo que el jugador no puede hacer ahora. El texto se le muestra tal cual. */
 export class RuleError extends Error {}
@@ -12,11 +12,14 @@ export interface Member {
   slot: number;
   name: string;
   color: number;
+  team: Team;
   ready: boolean;
   online: boolean;
   /** Momento en que perdió la conexión. */
   goneAt: number;
 }
+
+const asMode = (mode: unknown): Mode => (Object.hasOwn(MODES, String(mode)) ? (mode as Mode) : 'pvp');
 
 const DENSITIES = [0.1, 0.25, 0.5];
 
@@ -39,7 +42,7 @@ export class Room {
   constructor(readonly code: string) {}
 
   get max() {
-    return MAX_PLAYERS[this.mode];
+    return MODES[this.mode].max;
   }
 
   member(id: string) {
@@ -72,18 +75,26 @@ export class Room {
     }
     if (!this.members.length) {
       this.reset();
-      this.mode = mode === 'coop' ? 'coop' : 'pvp';
+      this.mode = asMode(mode);
       this.hostId = id;
     }
     if (this.phase === 'playing') throw new RuleError('La partida ya empezó: espera a que termine');
     if (this.members.length >= this.max) throw new RuleError('La sala está llena');
     let slot = 1;
     while (this.members.some((m) => m.slot === slot)) slot++;
-    const m: Member = { id, slot, name: '', color: -1, ready: false, online: true, goneAt: 0 };
+    const m: Member = { id, slot, name: '', color: -1, team: this.mode === 'teams' ? this.smallTeam() : 0, ready: false, online: true, goneAt: 0 };
     this.members.push(m);
     this.members.sort((a, b) => a.slot - b.slot);
     this.dress(m, name, color);
     return m;
+  }
+
+  private teamSize(team: Team) {
+    return this.members.filter((m) => m.team === team).length;
+  }
+
+  private smallTeam(): Team {
+    return this.teamSize(2) < this.teamSize(1) ? 2 : 1;
   }
 
   private reset() {
@@ -151,16 +162,28 @@ export class Room {
   setMode(id: string, mode: unknown) {
     this.requireHost(id);
     this.requireLobby();
-    const next: Mode = mode === 'coop' ? 'coop' : 'pvp';
-    if (this.members.length > MAX_PLAYERS[next]) throw new RuleError('La campaña es para 1 o 2 jugadores');
+    const next = asMode(mode);
+    if (this.members.length > MODES[next].max) throw new RuleError(`Ese modo es para ${MODES[next].max} jugadores como mucho`);
     this.mode = next;
-    // La campaña usa los puestos 1 y 2
-    this.members.forEach((m, i) => (m.slot = i + 1));
+    // Sin huecos: los modos pequeños solo usan los primeros puestos
+    this.members.forEach((m, i) => {
+      m.slot = i + 1;
+      m.team = next === 'teams' ? ((i % 2) + 1) as Team : 0;
+    });
+  }
+
+  joinTeam(id: string, team: unknown) {
+    const m = this.require(id);
+    this.requireLobby();
+    if (this.mode !== 'teams' || (team !== 1 && team !== 2) || m.team === team) return;
+    if (this.teamSize(team) >= TEAM_MAX) throw new RuleError('Ese equipo está completo');
+    m.team = team;
   }
 
   /** Por qué no se puede empezar todavía (null: ya se puede). */
   blocked(): string | null {
-    if (this.mode === 'pvp' && this.members.length < 2) return 'Hacen falta al menos 2 jugadores';
+    if (this.mode !== 'coop' && this.members.length < 2) return 'Hacen falta al menos 2 jugadores';
+    if (this.mode === 'teams' && Math.abs(this.teamSize(1) - this.teamSize(2)) > 1) return 'Los equipos están desparejos: que alguien se cambie';
     if (this.members.some((m) => m.id !== this.hostId && !m.ready)) return 'Faltan jugadores por estar listos';
     return null;
   }
@@ -177,7 +200,7 @@ export class Room {
       theme: theme === 'random' ? THEMES[seed % THEMES.length] : theme,
       density,
       items,
-      players: this.members.map((m) => ({ slot: m.slot })),
+      players: this.members.map((m) => ({ slot: m.slot, team: m.team })),
     });
     this.phase = 'playing';
   }
@@ -215,7 +238,7 @@ export class Room {
       you: me.slot,
       max: this.max,
       settings: this.settings,
-      players: this.members.map(({ slot, name, color, ready, online }) => ({ slot, name, color, ready, online })),
+      players: this.members.map(({ slot, name, color, ready, online, team }) => ({ slot, name, color, ready, online, team })),
       result: result
         ? { ...result, scores: Object.fromEntries(this.match!.fighters.filter((f) => f.slot > 0).map((f) => [f.slot, f.score])) }
         : null,

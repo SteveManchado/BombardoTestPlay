@@ -24,6 +24,8 @@ Juego de bombas multijugador por salas: crea una, comparte el enlace y que gane 
 | Modo | Jugadores | Cómo se gana |
 |---|---|---|
 | Batalla | 2 a 4 | Primero en llegar a 3 puntos, o quien más tenga a los 2 minutos |
+| Guerra | 2 a 8 | Todos contra todos en un mapa más grande: primero en llegar a 5 puntos, o quien más tenga a los 3 minutos |
+| Equipos | 2 a 8 | Rojos contra azules, hasta 4 contra 4: gana el equipo que sume 10 puntos |
 | Campaña | 1 o 2 | Acabar con los 3 enemigos antes de 2 minutos |
 
 Hay cuatro mapas (pradera, búnker, desierto y nieve) y cuatro enemigos en la campaña: mina, tanque, robot y monociclo
@@ -77,16 +79,17 @@ npx wrangler login
 npm run deploy
 ```
 
-Para comprobarlo con cuatro jugadores de prueba: `npm run smoke -- bombardo.v3d1.com`
+Para comprobarlo con una batalla de cuatro y una guerra de ocho: `npm run smoke -- bombardo.v3d1.com`
 
-### Cuentas (opcional)
+### Cuenta V3D1 (opcional)
 
-Sin esto se juega como invitado y el marcador se guarda en el navegador
+El registro es uno solo para todos los juegos de V3D1 y vive en el proyecto de Supabase de ParesPeste. Cada juego guarda su perfil en su propia tabla; la de Bombardo es `bombardo_profiles`. Quien ya tenía cuenta entra con ella y solo elige su nombre y su color
 
-1. Crea un proyecto en [Supabase](https://supabase.com)
-2. **SQL Editor:** pega `supabase/schema.sql` y pulsa *Run*
-3. **Authentication → URL Configuration:** *Site URL* `https://bombardo.v3d1.com` y *Redirect URLs* `https://bombardo.v3d1.com/**`
-4. Copia la dirección del proyecto y la clave pública (*publishable*) en `apps/web/.env.production`, con los nombres de `.env.example`, y vuelve a publicar
+Sin configurar esto se juega como invitado y el marcador se guarda en el navegador
+
+1. **SQL Editor:** pega `supabase/schema.sql` y pulsa *Run*. Solo añade la tabla de Bombardo
+2. **Authentication → URL Configuration:** añade `https://bombardo.v3d1.com/**` a *Redirect URLs*. *Site URL* se queda como está
+3. Copia la dirección del proyecto y la clave pública (*publishable*) en `apps/web/.env.production`, con los nombres de `.env.example`, y vuelve a publicar
 
 La clave pública puede verse: los permisos de la tabla hacen que cada persona solo acceda a su perfil. La clave secreta (`service_role`) no se usa y no debe ponerse aquí
 

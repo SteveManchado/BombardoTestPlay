@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { CHAT_MAX, type ItemKind, type Mode, type RoomView, type Settings, type Theme } from '@bb/engine';
-import { COLORS } from '@/lib/config';
+import { CHAT_MAX, TEAM_MAX, type ItemKind, type Mode, type RoomView, type Settings, type Team, type Theme } from '@bb/engine';
+import { COLORS, TEAMS } from '@/lib/config';
 import { saveProfile, type Profile } from '@/lib/profile';
 import type { useRoom } from '@/lib/useRoom';
 import { Icon, ProfileFields, Soldier } from './bits';
@@ -13,17 +13,35 @@ const ITEM_NAMES: Record<ItemKind, string> = { fire: 'Fuego', bomb: 'Bomba', spe
 
 const MAP_NAMES: Record<Theme, string> = { grass: 'Pradera', wood: 'Búnker', desert: 'Desierto', snow: 'Nieve' };
 
+const MODES: Record<Mode, readonly [string, string]> = {
+  pvp: ['Batalla', 'De 2 a 4 jugadores, a 3 puntos'],
+  war: ['Guerra', 'Todos contra todos en un mapa grande: hasta 8 jugadores, a 5 puntos'],
+  teams: ['Equipos', 'Rojos contra azules, hasta 4 contra 4: gana el equipo que sume 10 puntos'],
+  coop: ['Campaña', '1 o 2 jugadores contra los bots'],
+};
+
 export function Lobby({ conn, room }: { conn: Conn; room: RoomView }) {
   const { send } = conn;
   const me = room.players.find((p) => p.slot === room.you)!;
   const isHost = room.host === room.you;
   const others = room.players.filter((p) => p.slot !== room.you);
+  const teams = room.mode === 'teams';
+  const size = (team: Team) => room.players.filter((p) => p.team === team).length;
+  const rival: Team = me.team === 1 ? 2 : 1;
   const waiting =
-    room.mode === 'pvp' && room.players.length < 2
+    room.mode !== 'coop' && room.players.length < 2
       ? 'Comparte el enlace: hacen falta al menos 2 jugadores'
-      : room.players.some((p) => p.slot !== room.host && !p.ready)
-        ? 'Esperando a que todos estén listos'
-        : null;
+      : teams && Math.abs(size(1) - size(2)) > 1
+        ? 'Los equipos están desparejos: que alguien se cambie'
+        : room.players.some((p) => p.slot !== room.host && !p.ready)
+          ? 'Esperando a que todos estén listos'
+          : null;
+  // Por equipos, cada columna es un bando
+  const places = Array.from({ length: room.max }, (_, i) => {
+    if (!teams) return { player: room.players.find((x) => x.slot === i + 1), team: null };
+    const team = i % 2 ? 2 : 1;
+    return { player: room.players.filter((x) => x.team === team)[i >> 1], team: TEAMS[team] };
+  });
 
   // El nombre se escribe aquí y se envía al hacer una pausa, no con cada letra
   const [name, setName] = useState(me.name);
@@ -59,20 +77,21 @@ export function Lobby({ conn, room }: { conn: Conn; room: RoomView }) {
       </header>
 
       <section className="panel" aria-label="Jugadores">
-        <ul className="slots">
-          {Array.from({ length: room.max }, (_, i) => {
-            const p = room.players.find((x) => x.slot === i + 1);
+        <ul className="slots" data-many={room.max > 4}>
+          {places.map(({ player: p, team }, i) => {
+            const color = team?.color ?? p?.color;
+            const style = { '--c': color === undefined ? undefined : COLORS[color].hex } as React.CSSProperties;
             if (!p) {
               return (
-                <li key={i} className="empty">
-                  Puesto libre
+                <li key={i} className="empty" style={style}>
+                  {team ? `Equipo ${team.name}` : 'Puesto libre'}
                 </li>
               );
             }
             const state = !p.online ? 'Reconectando' : p.slot === room.host ? 'Anfitrión' : p.ready ? 'Listo' : 'En espera';
             return (
-              <li key={i} data-ready={p.ready || p.slot === room.host} style={{ '--c': COLORS[p.color].hex } as React.CSSProperties}>
-                <Soldier color={p.color} cheer={p.ready} size={56} />
+              <li key={i} data-ready={p.ready || p.slot === room.host} style={style}>
+                <Soldier color={color!} cheer={p.ready} size={room.max > 4 ? 44 : 56} />
                 <strong>
                   {p.name}
                   {p.slot === room.you && ' (tú)'}
@@ -84,7 +103,18 @@ export function Lobby({ conn, room }: { conn: Conn; room: RoomView }) {
             );
           })}
         </ul>
-        <ProfileFields value={{ name, color: me.color }} onChange={change} taken={others.map((p) => p.color)} disabled={me.ready} />
+        <ProfileFields
+          value={{ name, color: me.color }}
+          onChange={change}
+          taken={others.map((p) => p.color)}
+          disabled={me.ready}
+          uniform={!teams}
+        />
+        {teams && (
+          <button className="btn" disabled={me.ready || size(rival) >= TEAM_MAX} onClick={() => send({ t: 'team', team: rival })}>
+            Pasarme al equipo {TEAMS[rival].name}
+          </button>
+        )}
         {isHost ? (
           <button className="btn main" disabled={!!waiting} onClick={() => send({ t: 'start' })}>
             Empezar
@@ -99,7 +129,12 @@ export function Lobby({ conn, room }: { conn: Conn; room: RoomView }) {
         </p>
       </section>
 
-      <Options room={room} isHost={isHost} onMode={(mode) => send({ t: 'mode', mode })} onChange={(settings) => send({ t: 'settings', settings })} />
+      <Options
+        room={room}
+        isHost={isHost}
+        onMode={(mode) => send({ t: 'mode', mode })}
+        onChange={(settings) => send({ t: 'settings', settings })}
+      />
       <Chat conn={conn} />
     </main>
   );
@@ -154,7 +189,14 @@ function Options(props: { room: RoomView; isHost: boolean; onMode: (m: Mode) => 
   return (
     <section className="panel options" aria-label="Opciones de la partida">
       <h2>Partida</h2>
-      <Choice label="Modo" value={room.mode} disabled={locked} onPick={props.onMode} options={[['pvp', 'Batalla'], ['coop', 'Campaña']]} />
+      <Choice
+        label="Modo"
+        value={room.mode}
+        disabled={locked}
+        onPick={props.onMode}
+        options={(Object.keys(MODES) as Mode[]).map((m) => [m, MODES[m][0]] as const)}
+      />
+      <p className="hint">{MODES[room.mode][1]}</p>
       <Choice
         label="Mapa"
         value={s.theme}
@@ -167,13 +209,24 @@ function Options(props: { room: RoomView; isHost: boolean; onMode: (m: Mode) => 
         value={s.density}
         disabled={locked}
         onPick={(density) => onChange({ density })}
-        options={[[0.1, 'Pocos'], [0.25, 'Normal'], [0.5, 'Muchos']]}
+        options={[
+          [0.1, 'Pocos'],
+          [0.25, 'Normal'],
+          [0.5, 'Muchos'],
+        ]}
       />
       <div className="choice" role="group" aria-label="Objetos permitidos">
         <span>Objetos permitidos</span>
         <div>
           {(Object.keys(ITEM_NAMES) as ItemKind[]).map((k) => (
-            <button key={k} type="button" aria-label={ITEM_NAMES[k]} aria-pressed={s.items.includes(k)} disabled={locked} onClick={() => toggle(k)}>
+            <button
+              key={k}
+              type="button"
+              aria-label={ITEM_NAMES[k]}
+              aria-pressed={s.items.includes(k)}
+              disabled={locked}
+              onClick={() => toggle(k)}
+            >
               <Icon kind={k} size={40} />
             </button>
           ))}
@@ -214,7 +267,14 @@ function Chat({ conn }: { conn: Conn }) {
           setText('');
         }}
       >
-        <input value={text} maxLength={CHAT_MAX} aria-label="Mensaje" placeholder="Escribe un mensaje" autoComplete="off" onChange={(e) => setText(e.target.value)} />
+        <input
+          value={text}
+          maxLength={CHAT_MAX}
+          aria-label="Mensaje"
+          placeholder="Escribe un mensaje"
+          autoComplete="off"
+          onChange={(e) => setText(e.target.value)}
+        />
         <button className="btn">Enviar</button>
       </form>
     </section>

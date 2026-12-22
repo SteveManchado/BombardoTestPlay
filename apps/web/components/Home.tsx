@@ -10,7 +10,7 @@ import { Demo } from './Demo';
 
 export function Home() {
   const profile = useSaved();
-  const { user, ready } = useAuth();
+  const { user, ready, setup } = useAuth();
   const [code, setCode] = useState('');
 
   const go = (path: string) => {
@@ -26,7 +26,7 @@ export function Home() {
         <h1>
           <img className="logo" src="/arte/logo.webp" width={960} height={235} alt="Bombardo" />
         </h1>
-        <p>Guerra de bombas para 2 a 4 amigos, en el navegador y sin instalar nada</p>
+        <p>Guerra de bombas para 2 a 8 amigos, en el navegador y sin instalar nada</p>
       </header>
 
       <div className="stage demo">
@@ -45,6 +45,11 @@ export function Home() {
             <img src="/arte/modo-campana.webp" width={768} height={576} alt="" />
             <strong>Campaña</strong>
             <small>1 o 2 contra bots</small>
+          </button>
+          <button className="wide" onClick={() => go(`/sala/${newRoomCode()}?modo=guerra`)}>
+            <img src="/arte/modo-guerra.webp" width={1024} height={256} alt="" />
+            <strong>Guerra</strong>
+            <small>Hasta 8 jugadores: todos contra todos o 4 contra 4</small>
           </button>
         </div>
         <form
@@ -72,7 +77,13 @@ export function Home() {
         </form>
         {authEnabled && ready && !user && (
           <p className="hint">
-            <Link href="/cuenta">Crea tu cuenta</Link> para guardar tus victorias, o <Link href="/cuenta?modo=entrar">inicia sesión</Link>
+            <Link href="/cuenta">Crea tu cuenta V3D1</Link> para guardar tus victorias, o{' '}
+            <Link href="/cuenta?modo=entrar">inicia sesión</Link>
+          </p>
+        )}
+        {setup && (
+          <p className="note" data-good>
+            Ya entraste con tu cuenta V3D1, <Link href="/cuenta">termina tu perfil de Bombardo</Link>
           </p>
         )}
       </section>

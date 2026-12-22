@@ -3,23 +3,26 @@ import {
   COUNTDOWN_TICKS,
   Cell,
   FUSE_TICKS,
+  MODES,
   Match,
   QUEUE_MAX,
   RESPAWN_TICKS,
-  ROUND_TICKS,
   SHIELD_TICKS,
+  TICK_RATE,
   TILE,
-  WIN_SCORE,
   THEMES,
   blast,
   cellAt,
+  colOf,
   createRng,
   flameCells,
   generateField,
   isWall,
+  rowOf,
   type Dir,
   type MatchOptions,
 } from './index';
+import { pathTo } from './bots';
 
 const START = cellAt(1, 1);
 
@@ -57,8 +60,8 @@ function put(m: Match, slot: number, cell: number) {
 describe('mapa', () => {
   it('rodea el campo de muros y deja libres las salidas', () => {
     for (let seed = 0; seed < 50; seed++) {
-      const { grid, hidden } = generateField(createRng(seed), { density: 0.5, items: ['fire'], spawns: [START] });
-      for (let c = 0; c < 15; c++) for (let r = 0; r < 11; r++) if (isWall(c, r)) expect(grid[cellAt(c, r)]).toBe(Cell.Wall);
+      const { grid, hidden } = generateField(createRng(seed), { cols: 15, rows: 11, density: 0.5, items: ['fire'], spawns: [START] });
+      for (let c = 0; c < 15; c++) for (let r = 0; r < 11; r++) if (isWall(c, r, 15, 11)) expect(grid[cellAt(c, r)]).toBe(Cell.Wall);
       for (const cell of [START, cellAt(2, 1), cellAt(1, 2), cellAt(3, 1), cellAt(1, 3)]) expect(grid[cell]).toBe(Cell.Empty);
       for (const cell of hidden.keys()) expect(grid[cell]).toBe(Cell.Brick);
     }
@@ -112,6 +115,59 @@ describe('enemigos y mapas', () => {
       seen.add(m.theme);
     }
     expect(seen.size).toBe(THEMES.length);
+  });
+});
+
+describe('guerra de 8', () => {
+  const eight = Array.from({ length: 8 }, (_, i) => ({ slot: i + 1, team: ((i % 2) + 1) as 1 | 2 }));
+
+  it.each(['war', 'teams'] as const)('en %s caben 8, separados y con salida', (mode) => {
+    for (let seed = 0; seed < 30; seed++) {
+      const m = new Match({ mode, seed, theme: 'grass', density: 0.5, items: ['fire'], players: eight });
+      const { cols, rows } = MODES[mode];
+      const homes = m.fighters.map((f) => f.spawn);
+      expect(new Set(homes).size).toBe(8);
+      for (const a of homes) {
+        expect(m.field.grid[a]).toBe(Cell.Empty);
+        for (const b of homes) if (a !== b) expect(Math.abs(colOf(a) - colOf(b)) + Math.abs(rowOf(a) - rowOf(b))).toBeGreaterThanOrEqual(3);
+        // desde cada salida se puede poner una bomba y escapar
+        const danger = new Set(blast(m.field.grid, a, 2));
+        expect(pathTo(m, a, (c) => !danger.has(c))).not.toBeNull();
+      }
+      m.field.grid.forEach((cell, i) => {
+        if (colOf(i) >= cols - 1 || rowOf(i) >= rows - 1) expect(cell).toBe(Cell.Wall);
+      });
+    }
+  });
+
+  it('por equipos se suman los puntos y cada equipo sale de su lado', () => {
+    const m = newMatch({ mode: 'teams', players: eight });
+    expect(m.fighters.filter((f) => f.team === 1).every((f) => colOf(f.spawn) === 1)).toBe(true);
+    expect(m.fighters.filter((f) => f.team === 2).every((f) => colOf(f.spawn) === MODES.teams.cols - 2)).toBe(true);
+    for (const slot of [1, 3]) p(m, slot).score = MODES.teams.goal / 2;
+    run(m, 1);
+    expect(m.result).toEqual({ winner: 'red', reason: 'score' });
+  });
+
+  it('eliminar a alguien de tu equipo te quita un punto', () => {
+    const m = newMatch({ mode: 'teams', players: eight });
+    p(m, 1).score = 2;
+    put(m, 1, cellAt(5, 7));
+    bomb(m, 1);
+    run(m, 1);
+    put(m, 1, cellAt(9, 9));
+    put(m, 3, cellAt(5, 7));
+    run(m, FUSE_TICKS);
+    expect(p(m, 3).alive).toBe(false);
+    expect(p(m, 1).score).toBe(1);
+  });
+
+  it('gana el equipo que queda cuando el otro se va', () => {
+    const m = newMatch({ mode: 'teams', players: eight });
+    for (const slot of [1, 3, 5]) m.remove(slot);
+    expect(m.result).toBeNull();
+    m.remove(7);
+    expect(m.result).toEqual({ winner: 'blue', reason: 'abandoned' });
   });
 });
 
@@ -262,7 +318,7 @@ describe('puntos y muertes', () => {
 describe('final de la partida', () => {
   it('gana quien llega a la meta', () => {
     const m = newMatch();
-    p(m).score = WIN_SCORE;
+    p(m).score = MODES.pvp.goal;
     run(m, 1);
     expect(m.result).toEqual({ winner: 1, reason: 'score' });
   });
@@ -270,10 +326,10 @@ describe('final de la partida', () => {
   it('al acabarse el tiempo gana el mejor, o hay empate', () => {
     const a = newMatch();
     p(a, 2).score = 1;
-    run(a, ROUND_TICKS);
+    run(a, MODES.pvp.seconds * TICK_RATE);
     expect(a.result).toEqual({ winner: 2, reason: 'time' });
     const b = newMatch();
-    run(b, ROUND_TICKS);
+    run(b, MODES.pvp.seconds * TICK_RATE);
     expect(b.result).toEqual({ winner: null, reason: 'time' });
   });
 
@@ -330,7 +386,7 @@ describe('simulación con bots', () => {
         items: ['fire', 'bomb', 'speed'],
         players: (coop ? [1, 2] : [1, 2, 3, 4]).map((slot) => ({ slot, bot: !coop })),
       });
-      for (let i = 0; i < COUNTDOWN_TICKS + ROUND_TICKS + 5 && !m.result; i++) {
+      for (let i = 0; i < COUNTDOWN_TICKS + MODES.pvp.seconds * TICK_RATE + 5 && !m.result; i++) {
         m.advance();
         for (const f of m.fighters) expect(m.field.grid[f.from]).toBe(Cell.Empty);
         for (const f of m.fighters) expect(m.activeBombs(f.slot)).toBeLessThanOrEqual(Math.max(f.maxBombs, 6));

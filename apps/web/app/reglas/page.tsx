@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { COOP_BOTS, WIN_SCORE } from '@bb/engine';
+import { COOP_BOTS, MODES } from '@bb/engine';
 import { Icon } from '@/components/bits';
 
 export const metadata: Metadata = { title: 'Cómo se juega', description: 'Controles, objetos y modos de juego de Bombardo' };
@@ -62,8 +62,18 @@ export default function Reglas() {
         <h2>Modos</h2>
         <h3>Batalla, de 2 a 4 jugadores</h3>
         <p>
-          Eliminar a un rival suma un punto y caer en tu propia bomba te lo quita. Gana quien llegue primero a {WIN_SCORE} puntos, o quien
+          Eliminar a un rival suma un punto y caer en tu propia bomba te lo quita. Gana quien llegue primero a {MODES.pvp.goal} puntos, o quien
           más tenga a los 2 minutos
+        </p>
+        <h3>Guerra, de 2 a 8 jugadores</h3>
+        <p>
+          Todos contra todos en un mapa más grande, con las mismas reglas: gana quien llegue primero a {MODES.war.goal} puntos, o quien más
+          tenga a los 3 minutos
+        </p>
+        <h3>Equipos, hasta 4 contra 4</h3>
+        <p>
+          Rojos contra azules, cada equipo desde su lado. Los puntos se suman y gana el primero en llegar a {MODES.teams.goal}. Cuidado: tu
+          bomba también quema a los tuyos, y eso te quita un punto
         </p>
         <h3>Campaña, 1 o 2 jugadores</h3>
         <p>

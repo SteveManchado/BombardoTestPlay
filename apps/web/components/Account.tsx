@@ -2,7 +2,19 @@
 
 import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
-import { authEnabled, googleEnabled, sendReset, signIn, signInWithGoogle, signOut, signUp, updatePassword, useAuth } from '@/lib/auth';
+import {
+  accountName,
+  authEnabled,
+  finishSetup,
+  googleEnabled,
+  sendReset,
+  signIn,
+  signInWithGoogle,
+  signOut,
+  signUp,
+  updatePassword,
+  useAuth,
+} from '@/lib/auth';
 import { saveProfile, useSaved } from '@/lib/profile';
 import { Icon, ProfileFields, Soldier } from './bits';
 
@@ -10,29 +22,59 @@ type Note = { text: string; good?: boolean } | null;
 
 export function Account() {
   const me = useSaved();
+  const { setup } = useAuth();
   const s = me.stats;
   return (
     <main className="page">
       <div className="account">
-        <section className="panel" aria-label="Tu perfil">
-          <header className="who">
-            <Soldier color={me.color} cheer size={96} />
-            <h1>{me.name.trim() || 'Recluta sin nombre'}</h1>
-          </header>
-          <ProfileFields value={me} onChange={saveProfile} />
-          <dl className="record">
-            <Stat icon="battle" label="Batallas" value={s.battles} />
-            <Stat icon="trophy" label="Victorias" value={s.wins} />
-            <Stat icon="medals" label="Puntos" value={s.points} />
-            <Stat icon="campaign" label="Campañas superadas" value={`${s.cleared} de ${s.campaigns}`} />
-          </dl>
-        </section>
+        {setup && <Setup />}
+        {!setup && (
+          <section className="panel" aria-label="Tu perfil">
+            <header className="who">
+              <Soldier color={me.color} cheer size={96} />
+              <h1>{me.name.trim() || 'Recluta sin nombre'}</h1>
+            </header>
+            <ProfileFields value={me} onChange={saveProfile} />
+            <dl className="record">
+              <Stat icon="battle" label="Batallas" value={s.battles} />
+              <Stat icon="trophy" label="Victorias" value={s.wins} />
+              <Stat icon="medals" label="Puntos" value={s.points} />
+              <Stat icon="campaign" label="Campañas superadas" value={`${s.cleared} de ${s.campaigns}`} />
+            </dl>
+          </section>
+        )}
         <Access />
         <Link className="btn" href="/">
           Volver al inicio
         </Link>
       </div>
     </main>
+  );
+}
+
+/** Quien ya tenía cuenta por otro juego solo elige cómo se verá en este. */
+function Setup() {
+  const { user } = useAuth();
+  const me = useSaved();
+  const [draft, setDraft] = useState(() => ({ name: me.name || (user ? accountName(user) : ''), color: me.color }));
+  return (
+    <section className="panel" aria-label="Termina tu perfil">
+      <header className="who">
+        <Soldier color={draft.color} cheer size={96} />
+        <h1>Termina tu perfil de Bombardo</h1>
+      </header>
+      <p>Tu cuenta V3D1 ya existe, así que no hay que registrarse otra vez. Solo elige tu nombre y tu color en este juego</p>
+      <form
+        className="access"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void finishSetup({ name: draft.name.trim() || 'Jugador', color: draft.color });
+        }}
+      >
+        <ProfileFields value={draft} onChange={setDraft} />
+        <button className="btn main">Guardar mi perfil</button>
+      </form>
+    </section>
   );
 }
 
@@ -107,15 +149,23 @@ function Access() {
     };
     return (
       <section className="panel">
-        <h2>Tu cuenta</h2>
+        <h2>Tu cuenta V3D1</h2>
         <p>
-          Entraste como <strong className="mail">{user.email}</strong>. Tu nombre, tu color y tus victorias te siguen a cualquier dispositivo
+          Entraste como <strong className="mail">{user.email}</strong>. Es la misma en todos los juegos de V3D1, y tu perfil de Bombardo te
+          sigue a cualquier dispositivo
         </p>
         {resetting && (
           <form className="access" onSubmit={change}>
             <label className="field">
               Contraseña nueva
-              <input type="password" required minLength={6} autoComplete="new-password" value={pass} onChange={(e) => setPass(e.target.value)} />
+              <input
+                type="password"
+                required
+                minLength={6}
+                autoComplete="new-password"
+                value={pass}
+                onChange={(e) => setPass(e.target.value)}
+              />
             </label>
             <button className="btn main" disabled={busy}>
               Guardar contraseña
@@ -148,8 +198,12 @@ function Access() {
   };
   return (
     <section className="panel">
-      <h2>{mode === 'up' ? 'Crea tu cuenta' : 'Inicia sesión'}</h2>
-      <p>Guarda tus victorias y juega con tu nombre desde cualquier dispositivo. Lo que ya jugaste como invitado se suma</p>
+      <h2>{mode === 'up' ? 'Crea tu cuenta V3D1' : 'Entra con tu cuenta V3D1'}</h2>
+      <p>
+        {mode === 'up'
+          ? 'Una sola cuenta para todos los juegos de V3D1. ¿Ya juegas ParesPeste con cuenta? Es la misma: toca «Ya tengo cuenta»'
+          : 'Usa el mismo correo y la misma contraseña que en ParesPeste. Lo que ya jugaste como invitado se suma'}
+      </p>
       <form className="access" onSubmit={enter}>
         <label className="field">
           Correo

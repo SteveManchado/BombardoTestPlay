@@ -192,8 +192,8 @@ input::placeholder {
 }
 .swatches {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 6px;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 5px;
 }
 .swatches button {
   height: 44px;
@@ -228,7 +228,7 @@ input::placeholder {
 /* ----- tablero ----- */
 .stage {
   position: relative;
-  aspect-ratio: 15 / 11;
+  aspect-ratio: var(--cols, 15) / var(--rows, 11);
   background: var(--ink);
   box-shadow: 0 0 0 6px var(--ink);
 }
@@ -325,6 +325,9 @@ input::placeholder {
   display: block;
   margin: 8px 0 2px;
   font: 400 30px/1 var(--title);
+}
+.modes .wide {
+  grid-column: 1 / -1;
 }
 .modes button:hover {
   filter: brightness(1.1);
@@ -513,6 +516,10 @@ kbd {
   font-size: 14px;
   overflow-wrap: anywhere;
 }
+.slots[data-many='true'] li {
+  min-height: 62px;
+  padding-block: 4px;
+}
 .slots .soldier {
   grid-row: span 2;
 }
@@ -587,7 +594,7 @@ kbd {
 .arena {
   /* el tablero crece hasta donde quepa a lo ancho y a lo alto */
   --rest: 150px;
-  width: min(100% - 28px, (100dvh - var(--rest)) * 15 / 11, 1200px);
+  width: min(100% - 28px, (100dvh - var(--rest)) * var(--cols) / var(--rows), 1200px);
   min-height: 100dvh;
   margin-inline: auto;
   display: grid;
@@ -630,6 +637,17 @@ kbd {
 .clock {
   font: 400 30px/1.1 var(--title);
 }
+/* los equipos muestran solo el total, así que tienen sitio de sobra */
+.hud .team {
+  max-width: 280px;
+}
+.hud .team strong {
+  white-space: nowrap;
+}
+.hud .team small {
+  font: 500 14px var(--body);
+  color: var(--muted);
+}
 .hud li[data-away='true'] {
   opacity: 0.5;
 }
@@ -665,6 +683,8 @@ kbd {
 }
 .heroes {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
 }
 
 /* controles táctiles */
@@ -775,6 +795,10 @@ kbd {
   .choice button {
     flex-basis: 30%;
   }
+  .choice button:first-child:nth-last-child(4),
+  .choice button:first-child:nth-last-child(4) ~ button {
+    flex-basis: 40%;
+  }
   .invite h1 {
     grid-column: 1 / -1;
   }
@@ -783,6 +807,29 @@ kbd {
   }
   .hud li {
     padding-inline: 6px;
+  }
+  .hud .team span {
+    white-space: normal;
+    line-height: 1.1;
+  }
+  [data-many='true'] .hud ul {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+  }
+  [data-many='true'] .hud li {
+    border-bottom-width: 4px;
+    padding-block: 0;
+  }
+  [data-many='true'] .hud li span {
+    font-size: 12px;
+  }
+  [data-many='true'] .hud li strong {
+    font-size: 24px;
+  }
+  [data-many='true'] .clock {
+    display: grid;
+    align-content: center;
   }
   .keys {
     grid-template-columns: 1fr;

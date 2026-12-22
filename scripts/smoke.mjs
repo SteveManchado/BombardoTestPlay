@@ -1,4 +1,4 @@
-// Prueba de extremo a extremo: cuatro jugadores se conectan a un servidor de salas real y juegan.
+// Prueba de extremo a extremo: una batalla de cuatro y una guerra por equipos de ocho en un servidor de salas real.
 // Uso: npm run smoke            (contra el servidor local, `npm run dev`)
 //      npm run smoke -- HOST    (contra uno publicado, por ejemplo bombardo.v3d1.com)
 import assert from 'node:assert/strict';
@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 const host = process.argv[2] ?? '127.0.0.1:1998';
 const proto = /^(localhost|127\.)/.test(host) ? 'ws' : 'wss';
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const code = Array.from({ length: 5 }, () => ALPHABET[Math.floor(Math.random() * ALPHABET.length)]).join('');
+const newCode = () => Array.from({ length: 5 }, () => ALPHABET[Math.floor(Math.random() * ALPHABET.length)]).join('');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function until(what, check, ms = 8000) {
@@ -17,15 +17,18 @@ async function until(what, check, ms = 8000) {
   }
 }
 
+const code = newCode();
 class Player {
-  constructor(name) {
+  constructor(name, room = code, mode = 'pvp') {
+    this.code = room;
+    this.mode = mode;
     this.name = name;
     this.key = `smoke-${name}-${Math.random().toString(36).slice(2)}`;
     this.fallen = new Set();
     this.ticks = 0;
   }
   async enter() {
-    const ws = new WebSocket(`${proto}://${host}/parties/room/${code}?_pk=${this.key}`);
+    const ws = new WebSocket(`${proto}://${host}/parties/room/${this.code}?_pk=${this.key}`);
     this.ws = ws;
     ws.onmessage = ({ data }) => {
       const m = JSON.parse(data);
@@ -39,7 +42,7 @@ class Player {
       for (const ev of m.s.ev ?? []) if (ev.e === 'die') this.fallen.add(ev.slot);
     };
     await new Promise((ok, no) => ((ws.onopen = ok), (ws.onerror = () => no(new Error(`Sin conexión con ${host}`)))));
-    this.send({ t: 'hello', name: this.name, color: 0, mode: 'pvp' });
+    this.send({ t: 'hello', name: this.name, color: 0, mode: this.mode });
   }
   send(m) {
     this.ws.send(JSON.stringify(m));
@@ -81,7 +84,7 @@ await until('se nota la ausencia de Beto', () => ana.room.players.some((p) => !p
 await beto.enter();
 await until('Beto recupera su puesto', () => ana.room.players.every((p) => p.online) && beto.room.you === 2);
 
-dani.send({ t: 'bomb', e: dani.me.e, c: 9 * 15 + 1 });
+dani.send({ t: 'bomb', e: dani.me.e, c: 9 * 19 + 1 });
 await until('todos ven la bomba de Dani', () => team.every((p) => p.field.bombs.some(([, owner]) => owner === 4)));
 await until('Dani cae en su propia bomba', () => team.every((p) => p.fallen.has(4)));
 await until('Dani reaparece', () => dani.me.a === 1);
@@ -97,3 +100,35 @@ ana.send({ t: 'leave' });
 await wait(50);
 for (const p of team) p.ws.close();
 console.log(`✓ Sala ${code}: 4 jugadores, reconexión, bombas y final correctos (${rate.toFixed(1)} ticks/s)`);
+
+// ----- guerra por equipos: ocho jugadores -----
+const big = newCode();
+const army = Array.from({ length: 8 }, (_, i) => new Player(`Rec${i + 1}`, big, 'teams'));
+for (const p of army) {
+  await p.enter();
+  await until(`${p.name} entra`, () => p.room);
+}
+const boss = army[0];
+await until('hay ocho personas, cuatro por equipo', () => [1, 2].every((t) => boss.room.players.filter((p) => p.team === t).length === 4));
+const ninth = new Player('Noveno', big, 'teams');
+await ninth.enter();
+await until('la novena persona no cabe', () => ninth.refused);
+ninth.ws.close();
+for (const p of army.slice(1)) p.send({ t: 'ready', ready: true });
+await until('los ocho están listos', () => boss.room.players.filter((p) => p.ready).length === 7);
+boss.send({ t: 'start' });
+await until('empieza la guerra', () => army.every((p) => p.snap?.n >= 0));
+assert.deepEqual([boss.field.cols, boss.field.rows, boss.snap.f.length], [19, 13, 8]);
+const [t1, n1] = [performance.now(), army[7].ticks];
+for (const p of army) p.send({ t: 'bomb', e: p.me.e, c: Math.round(p.me.y / 32) * 19 + Math.round(p.me.x / 32) });
+await until('las ocho bombas llegan a todos', () => army.every((p) => p.field.bombs.length === 8));
+await until('explotan', () => army.every((p) => p.fallen.size === 8));
+const bigRate = (army[7].ticks - n1) / ((performance.now() - t1) / 1000);
+assert.ok(bigRate > 26 && bigRate < 34, `el reloj de la guerra va a ${bigRate.toFixed(1)} ticks por segundo`);
+for (const i of [0, 2, 4, 6]) army[i].send({ t: 'leave' });
+await until('gana el equipo que se queda', () => army[1].room.phase === 'over');
+assert.equal(army[1].room.result.winner, 'blue');
+for (const i of [1, 3, 5, 7]) army[i].send({ t: 'leave' });
+await wait(50);
+for (const p of army) p.ws.close();
+console.log(`✓ Sala ${big}: 8 jugadores, 4 contra 4 (${bigRate.toFixed(1)} ticks/s)`);

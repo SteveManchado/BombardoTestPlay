@@ -82,6 +82,31 @@ def maps():
     return img
 
 
+def war(hero, bombs, tiles):
+    """La tarjeta de Guerra: cuatro rojos contra cuatro azules, hecha con las propias hojas del juego."""
+    def cell(sheet, size, c, r):
+        return sheet.crop((c * size, r * size, (c + 1) * size, (r + 1) * size))
+
+    a = np.asarray(hero).astype(float)
+    red = (a[..., 3] > 0) & (a[..., 0] > a[..., 1] * 1.5) & (a[..., 0] > a[..., 2] * 1.5)
+    a[red, :3] = np.minimum(255, a[red, :1] / 190 * np.array([74, 143, 231]))
+    blue = Image.fromarray(a.astype(np.uint8), "RGBA")
+    card = Image.new("RGBA", (512, 128))
+    for x in range(8):
+        for y in range(2):
+            card.alpha_composite(cell(tiles, 64, 0, 2), (x * 64, y * 64))
+    boom = [((0, 1), 0, 0), ((2, 1), -1, 0), ((0, 2), -2, 0), ((2, 1), 1, 0), ((0, 2), 2, 0)]
+    for (c, r), dx, _ in reversed(boom):
+        t = cell(bombs, 64, c, r)
+        card.alpha_composite(t.transpose(Image.Transpose.FLIP_LEFT_RIGHT) if dx < 0 else t, (224 + dx * 40, 32))
+    for i, (x, y) in enumerate(((8, 0), (66, 10), (20, 58), (84, 62))):
+        man = cell(hero, 32, 1 + i % 2, 2).resize((64, 64), Image.NEAREST)
+        card.alpha_composite(man, (x, y))
+        foe = cell(blue, 32, 1 + i % 2, 2).resize((64, 64), Image.NEAREST).transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+        card.alpha_composite(foe, (512 - 64 - x, y))
+    return card.convert("RGB").resize((1024, 256), Image.NEAREST)
+
+
 def main():
     ART.mkdir(parents=True, exist_ok=True)
     hero = native(load("personaje"), 128, 128)
@@ -92,6 +117,8 @@ def main():
     for src, out in (("bombas", "bombas"), ("enemigos", "enemigos")):
         save(keyed(native(load(src), 256, 256)), ART / f"{out}.png")
     save(maps(), ART / "mapas.png")
+    sheets = [Image.open(ART / f"{n}.png").convert("RGBA") for n in ("recluta", "bombas", "mapas")]
+    war(*sheets).save(ART / "modo-guerra.webp", quality=86, method=6)
     save(keyed(np.asarray(load("iconos").resize((384, 384), Image.BOX), dtype=float)), ART / "iconos.png")
 
     logo = keyed(np.asarray(load("logo").resize((1493, 640), Image.BOX), dtype=float))
