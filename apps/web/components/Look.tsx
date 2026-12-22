@@ -125,7 +125,8 @@ export function Avatar({ outfit, color, size = 56 }: { outfit?: Outfit | null; c
       <span className="face" style={{ width: inner, height: inner }}>
         {face.art ? <Sprite sheet={face.art[0]} cell={face.art[1]} size={inner} /> : <Soldier color={color} skin={wornItem(outfit, 'skin').key} bust size={inner} />}
       </span>
-      {art && <Sprite sheet={art[0]} cell={art[1]} size={size} />}
+      {/* el marco dibujado deja aire alrededor en su casilla: más grande, para que abrace el retrato */}
+      {art && <Sprite sheet={art[0]} cell={art[1]} size={Math.round(size * 1.3)} />}
     </span>
   );
 }
