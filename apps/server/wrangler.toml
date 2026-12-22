@@ -1,0 +1,21 @@
+name = "bombardo-server"
+main = "src/index.ts"
+compatibility_date = "2025-09-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Al publicar queda en bombardo-server.TU-CUENTA.workers.dev
+# Con dominio propio: workers_dev = false y
+# routes = [{ pattern = "bombardo-salas.tudominio.com", custom_domain = true }]
+workers_dev = true
+
+[[durable_objects.bindings]]
+name = "Room"
+class_name = "Room"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]
+
+[vars]
+# Webs que pueden conectarse a las salas (separadas por coma). Vacío = todas
+ALLOWED_ORIGINS = ""

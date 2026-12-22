@@ -1,0 +1,37 @@
+import { COLOR_COUNT } from '@bb/engine';
+
+// Valores públicos (no son secretos). Se configuran con las variables de .env.example
+const isProd = process.env.NODE_ENV === 'production';
+/** Servidor de salas, sin https://. Vacío en producción hasta que se publique el Worker. */
+export const PARTY_HOST = process.env.NEXT_PUBLIC_PARTY_HOST || (isProd ? '' : '127.0.0.1:1998');
+const vercelUrl = process.env.NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL;
+export const SITE_URL =
+  process.env.NEXT_PUBLIC_SITE_URL || (isProd && vercelUrl ? `https://${vercelUrl}` : 'http://localhost:3010');
+export const REPO_URL = 'https://github.com/SteveManchado/BombardoTestPlay';
+
+export function isLocalHost(host: string) {
+  return /^(localhost|127\.0\.0\.1|\[::1\]|192\.168\.|10\.)/.test(host);
+}
+
+/** Color de cada jugador; el último es el de los enemigos de la campaña. */
+export const COLORS = [
+  { name: 'Rojo', hex: '#d04648' },
+  { name: 'Azul', hex: '#4a8fe7' },
+  { name: 'Verde', hex: '#37b06b' },
+  { name: 'Amarillo', hex: '#f2c230' },
+  { name: 'Morado', hex: '#a566d6' },
+  { name: 'Cian', hex: '#35c4c9' },
+  { name: 'Enemigo', hex: '#7d8597' },
+] as const;
+export const ENEMY_COLOR = COLOR_COUNT;
+
+const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export const CODE_LENGTH = 5;
+
+export function newRoomCode() {
+  return Array.from(crypto.getRandomValues(new Uint32Array(CODE_LENGTH)), (n) => ALPHABET[n % ALPHABET.length]).join('');
+}
+
+export function normalizeCode(s: string) {
+  return s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, CODE_LENGTH);
+}

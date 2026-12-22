@@ -1,0 +1,12 @@
+node_modules
+.next
+.wrangler
+.vercel
+.env*
+!.env.example
+*.log
+.DS_Store
+*.tsbuildinfo
+
+# variables locales del servidor (wrangler dev)
+.dev.vars

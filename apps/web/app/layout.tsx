@@ -1,0 +1,56 @@
+import type { Metadata, Viewport } from 'next';
+import { Jersey_15, Rubik } from 'next/font/google';
+import { SITE_URL } from '@/lib/config';
+import './globals.css';
+
+const title = Jersey_15({ subsets: ['latin'], variable: '--font-jersey', weight: '400' });
+const body = Rubik({ subsets: ['latin'], variable: '--font-rubik', weight: ['400', '500', '700'] });
+
+const description =
+  'Juego de bombas multijugador gratis en el navegador: crea una sala, comparte el enlace y juega con hasta 4 amigos, en el celular o en el computador';
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'VideoGame',
+  name: 'Bombardo',
+  url: SITE_URL,
+  image: `${SITE_URL}/opengraph-image.png`,
+  description,
+  inLanguage: 'es',
+  genre: ['Arcade', 'Multijugador'],
+  gamePlatform: ['Navegador web'],
+  applicationCategory: 'GameApplication',
+  playMode: ['MultiPlayer', 'CoOp', 'SinglePlayer'],
+  numberOfPlayers: { '@type': 'QuantitativeValue', minValue: 1, maxValue: 4 },
+  offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' },
+};
+
+export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
+  title: { default: 'Bombardo · Bombas y amigos en el navegador', template: '%s · Bombardo' },
+  description,
+  applicationName: 'Bombardo',
+  openGraph: { title: 'Bombardo', description, type: 'website', locale: 'es' },
+  twitter: { card: 'summary_large_image' },
+  appleWebApp: { capable: true, title: 'Bombardo', statusBarStyle: 'black' },
+  formatDetection: { telephone: false },
+};
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+  themeColor: '#222034',
+  colorScheme: 'dark',
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="es" className={`${title.variable} ${body.variable}`}>
+      <head>
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />
+      </head>
+      <body>{children}</body>
+    </html>
+  );
+}

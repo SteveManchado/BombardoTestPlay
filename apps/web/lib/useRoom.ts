@@ -1,0 +1,94 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import PartySocket from 'partysocket';
+import type { ChatMsg, ClientMsg, Mode, RoomView, ServerMsg } from '@bb/engine';
+import { PARTY_HOST, isLocalHost } from './config';
+import { GameClient, type Fx } from './game/client';
+import { sessionSecret, type Profile } from './profile';
+import { buzz, play } from './sound';
+
+const CHAT_KEEP = 40;
+
+function onFx(fx: Fx) {
+  if (fx === 'me-die') {
+    play('die');
+    buzz(200);
+  } else play(fx);
+}
+
+/** Conexión con una sala. Entra en cuanto hay perfil y vuelve sola si se corta. */
+export function useRoom(code: string, profile: Profile | null, mode: Mode) {
+  const [room, setRoom] = useState<RoomView | null>(null);
+  const [chat, setChat] = useState<ChatMsg[]>([]);
+  const [connected, setConnected] = useState(false);
+  const [denied, setDenied] = useState<string | null>(null);
+  const [error, setError] = useState<{ id: number; text: string } | null>(null);
+  const socket = useRef<PartySocket | null>(null);
+  const hello = useRef<ClientMsg | null>(null);
+
+  const send = useCallback((msg: ClientMsg) => {
+    // Sin conexión no se guarda nada: un paso atrasado no serviría
+    if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(JSON.stringify(msg));
+  }, []);
+  const [game] = useState(() => new GameClient(send, onFx));
+
+  const entering = !!profile;
+  if (profile) hello.current = { t: 'hello', ...profile, mode };
+
+  useEffect(() => {
+    if (!entering || !PARTY_HOST) return;
+    const ws = new PartySocket({
+      host: PARTY_HOST,
+      protocol: isLocalHost(PARTY_HOST) ? 'ws' : 'wss',
+      party: 'room',
+      room: code,
+      id: sessionSecret(),
+    });
+    socket.current = ws;
+    let phase = '';
+    ws.addEventListener('open', () => {
+      setConnected(true);
+      ws.send(JSON.stringify(hello.current));
+    });
+    ws.addEventListener('close', () => setConnected(false));
+    ws.addEventListener('message', (e: MessageEvent) => {
+      let msg: ServerMsg;
+      try {
+        msg = JSON.parse(e.data as string);
+      } catch {
+        return;
+      }
+      switch (msg.t) {
+        case 'tick':
+          return game.receive(msg.s, performance.now());
+        case 'room':
+          if (msg.room.phase === 'playing' && phase !== 'playing') game.reset();
+          if (msg.room.phase === 'over' && phase === 'playing') play('win');
+          phase = msg.room.phase;
+          game.you = msg.room.you;
+          setDenied(null);
+          return setRoom(msg.room);
+        case 'chat':
+          return setChat((old) => {
+            const seen = new Set(old.map((m) => m.id));
+            return [...old, ...msg.msgs.filter((m) => !seen.has(m.id))].slice(-CHAT_KEEP);
+          });
+        case 'denied':
+          return setDenied(msg.text);
+        case 'error':
+          return setError({ id: Date.now(), text: msg.text });
+      }
+    });
+    return () => {
+      ws.close();
+      socket.current = null;
+    };
+  }, [code, entering, game]);
+
+  const retry = useCallback(() => {
+    if (hello.current) send(hello.current);
+  }, [send]);
+
+  return { room, chat, connected, denied, error, send, retry, game };
+}
