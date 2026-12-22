@@ -120,6 +120,15 @@ def war(hero, bombs, tiles):
     return card.convert("RGB").resize((1024, 256), Image.NEAREST)
 
 
+def blue_cross(a):
+    """La cruz roja sobre blanco es un emblema protegido: la Médica la lleva azul, en la cofia y en la bata."""
+    for x0, y0, x1, y1 in ((152, 4, 168, 19), (166, 57, 175, 64)):
+        box = a[y0:y1, x0:x1]
+        red = (box[..., 0] > box[..., 1] * 1.12) & (box[..., 0] > box[..., 2] * 1.12)
+        box[red] = box[red][:, ::-1]
+    return a
+
+
 def shop():
     """Convierte las láminas de cosméticos que haya y anota cuáles están listas."""
     ART.mkdir(parents=True, exist_ok=True)
@@ -136,7 +145,8 @@ def shop():
             a[green] = (0, 255, 0)
             save(keyed(a), ART / f"{name}.png")
         elif name in SHEETS:
-            save(keyed(native(img, 256, 256)), ART / f"{name}.png")
+            a = native(img, 256, 256)
+            save(keyed(blue_cross(a) if name == "retratos-1" else a), ART / f"{name}.png")
         elif name in CARDS:
             Image.fromarray(native(img, 256, 256).astype(np.uint8)).resize((1024, 1024), Image.NEAREST).save(ART / f"{name}.webp", quality=84, method=6)
         else:
