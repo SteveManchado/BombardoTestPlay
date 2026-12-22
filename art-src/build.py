@@ -119,6 +119,8 @@ def main():
     save(maps(), ART / "mapas.png")
     sheets = [Image.open(ART / f"{n}.png").convert("RGBA") for n in ("recluta", "bombas", "mapas")]
     war(*sheets).save(ART / "modo-guerra.webp", quality=86, method=6)
+    # A 160 px por dibujo: la palanca y el botón se ven grandes en el celular
+    save(keyed(np.asarray(load("controles").resize((640, 640), Image.BOX), dtype=float)), ART / "controles.png")
     save(keyed(np.asarray(load("iconos").resize((384, 384), Image.BOX), dtype=float)), ART / "iconos.png")
 
     logo = keyed(np.asarray(load("logo").resize((1493, 640), Image.BOX), dtype=float))

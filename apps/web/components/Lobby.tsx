@@ -127,6 +127,11 @@ export function Lobby({ conn, room }: { conn: Conn; room: RoomView }) {
         <p className="hint" role="status">
           {waiting ?? (isHost ? 'Todo listo, empieza cuando quieras' : 'El anfitrión puede empezar')}
         </p>
+        {room.max > 4 && (
+          <p className="hint turn">
+            <Icon kind="rotate" size={48} /> Acuesta el celular para ver el mapa entero
+          </p>
+        )}
       </section>
 
       <Options

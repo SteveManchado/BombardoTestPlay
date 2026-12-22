@@ -211,13 +211,19 @@ function Result({ conn, room }: { conn: Conn; room: RoomView }) {
 /** Pantalla completa, donde el navegador la permita (en iPhone, no). */
 function FullScreen() {
   const [can, setCan] = useState(false);
+  const [full, setFull] = useState(false);
+  useEffect(() => {
+    const change = () => setFull(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', change);
+    return () => document.removeEventListener('fullscreenchange', change);
+  }, []);
   useEffect(() => setCan(document.fullscreenEnabled && matchMedia('(pointer: coarse)').matches), []);
   if (!can) return null;
   const toggle = () =>
     void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
   return (
-    <button className="tool" aria-label="Pantalla completa" onClick={toggle}>
-      <i className="expand" />
+    <button className="tool" aria-label={full ? 'Salir de pantalla completa' : 'Pantalla completa'} onClick={toggle}>
+      <Icon kind={full ? 'shrink' : 'expand'} size={44} />
     </button>
   );
 }

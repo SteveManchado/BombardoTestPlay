@@ -176,6 +176,20 @@ input::placeholder {
 .icon.item {
   background-image: url('/arte/bombas.png');
 }
+.icon.control {
+  background-image: url('/arte/controles.png');
+}
+/* solo con el celular de pie */
+.turn {
+  display: none;
+  align-items: center;
+  gap: 8px;
+}
+@media (pointer: coarse) and (orientation: portrait) {
+  .turn {
+    display: flex;
+  }
+}
 .soldier {
   flex: none;
   image-rendering: pixelated;
@@ -695,16 +709,6 @@ kbd {
   background: var(--red);
   color: #1d0b10;
 }
-/* cuatro esquinas de píxel */
-.expand {
-  --a: linear-gradient(var(--paper), var(--paper));
-  width: 24px;
-  height: 24px;
-  background:
-    var(--a) 0 0 / 9px 4px, var(--a) 0 0 / 4px 9px, var(--a) 100% 0 / 9px 4px, var(--a) 100% 0 / 4px 9px,
-    var(--a) 0 100% / 9px 4px, var(--a) 0 100% / 4px 9px, var(--a) 100% 100% / 9px 4px, var(--a) 100% 100% / 4px 9px;
-  background-repeat: no-repeat;
-}
 .heroes {
   display: flex;
   flex-wrap: wrap;
@@ -731,32 +735,41 @@ kbd {
   translate: -50% -50%;
 }
 .cross {
-  width: min(156px, 100%);
+  width: min(160px, 100%);
   aspect-ratio: 1;
-  background: rgb(34 32 52 / 0.55);
-  border-radius: 50%;
   pointer-events: none;
 }
-.cross b {
+.fire i {
+  width: min(136px, 100%);
+  aspect-ratio: 1;
+}
+/* cada dibujo llena tres cuartos de su casilla: por eso sobresale de su caja */
+.cross::before,
+.cross b,
+.fire i::before {
+  content: '';
   position: absolute;
-  inset: 31%;
+  inset: -16.6%;
+  background: url('/arte/controles.png') 0 0 / 400%;
+}
+.cross b {
+  inset: 8%;
   translate: var(--x, 0) var(--y, 0);
-  border-radius: 50%;
-  background: var(--fire);
-  border-bottom: 5px solid var(--fire-d);
+  background-position: 33.33% 0;
 }
 .cross i {
   position: absolute;
   width: 34%;
   height: 34%;
-  background: var(--ink);
 }
+/* la flecha de la dirección que llevas se enciende */
 .cross i::after {
   content: '';
   position: absolute;
-  inset: 28%;
-  background: var(--paper);
-  clip-path: polygon(50% 10%, 100% 90%, 0 90%);
+  inset: 20%;
+  background: var(--fire);
+  clip-path: polygon(50% 0, 100% 55%, 70% 55%, 70% 100%, 30% 100%, 30% 55%, 0 55%);
+  opacity: 0;
 }
 .cross [data-d='up'] {
   left: 33%;
@@ -777,36 +790,22 @@ kbd {
   top: 33%;
   rotate: 90deg;
 }
-.cross[data-dir='up'] [data-d='up'],
-.cross[data-dir='down'] [data-d='down'],
-.cross[data-dir='left'] [data-d='left'],
-.cross[data-dir='right'] [data-d='right'] {
-  background: var(--fire-d);
+.cross[data-dir='up'] [data-d='up']::after,
+.cross[data-dir='down'] [data-d='down']::after,
+.cross[data-dir='left'] [data-d='left']::after,
+.cross[data-dir='right'] [data-d='right']::after {
+  opacity: 1;
 }
 .fire {
   padding: 0;
   border: 0;
   background: none;
 }
-.fire i {
-  width: min(124px, 100%);
-  aspect-ratio: 1;
-  border-bottom: 8px solid #8c2f38;
-  border-radius: 50%;
-  background: var(--red);
-  display: grid;
-  place-items: center;
-}
 .fire i::before {
-  content: '';
-  width: 80px;
-  height: 80px;
-  background: url('/arte/bombas.png') 0 0 / 320px;
+  background-position: 66.66% 0;
 }
-.fire[data-on='true'] i {
-  border-bottom-width: 2px;
-  margin-top: 6px;
-  filter: brightness(1.15);
+.fire[data-on='true'] i::before {
+  background-position: 100% 0;
 }
 
 @media (pointer: coarse) {
@@ -1015,7 +1014,7 @@ kbd {
     width: min(140px, 100%);
   }
   .fire i {
-    width: min(116px, 100%);
+    width: min(124px, 100%);
   }
 }
 @media (orientation: landscape) and (max-height: 500px) {

@@ -25,13 +25,22 @@ const UI = {
   play: [3, 3],
 } as const satisfies Record<string, Pos>;
 
+/** Dibujos de controles.png; en sus dos últimas filas están los del ranking y la tienda. */
+const CONTROL = { expand: [0, 1], shrink: [1, 1], rotate: [2, 1] } as const satisfies Record<string, Pos>;
+
+const SHEETS = [
+  ['item', ITEM],
+  ['control', CONTROL],
+  ['', UI],
+] as const;
+
 /** Un objeto del juego o un icono de la interfaz. */
-export function Icon({ kind, size = 32 }: { kind: ItemKind | keyof typeof UI; size?: number }) {
-  const item = kind in ITEM;
-  const [x, y] = item ? ITEM[kind as ItemKind] : UI[kind as keyof typeof UI];
+export function Icon({ kind, size = 32 }: { kind: ItemKind | keyof typeof CONTROL | keyof typeof UI; size?: number }) {
+  const [sheet, cells] = SHEETS.find(([, s]) => kind in s)!;
+  const [x, y] = (cells as Record<string, Pos>)[kind];
   return (
     <span
-      className={item ? 'icon item' : 'icon'}
+      className={`icon ${sheet}`}
       aria-hidden
       style={{ width: size, height: size, backgroundSize: size * 4, backgroundPosition: `-${x * size}px -${y * size}px` }}
     />
