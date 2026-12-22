@@ -23,6 +23,7 @@ export default function Privacidad() {
             vacía
           </li>
           <li>El juego se sirve desde Cloudflare, que procesa datos técnicos como tu dirección IP para entregarlo y protegerlo</li>
+          <li>Cloudflare también cuenta las visitas y mide qué tan rápido carga la página, sin cookies</li>
         </ul>
 
         <h2>Publicidad y cookies</h2>
