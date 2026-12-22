@@ -40,6 +40,8 @@ export interface Death {
   y: number;
   /** 0 a 1 */
   t: number;
+  /** Lo eliminaste tú: sale un +1. */
+  mine: boolean;
 }
 export interface Particle {
   x: number;
@@ -68,7 +70,7 @@ export interface Scene {
   deaths: Death[];
   particles: Particle[];
 }
-export type Fx = 'bomb' | 'boom' | 'item' | 'die' | 'me-die' | 'start';
+export type Fx = 'bomb' | 'boom' | 'item' | 'die' | 'me-die' | 'start' | 'wall' | 'sudden';
 
 /**
  * La partida vista desde el navegador. El servidor manda; aquí se adelanta tu propio
@@ -77,6 +79,8 @@ export type Fx = 'bomb' | 'boom' | 'item' | 'die' | 'me-die' | 'start';
 export class GameClient {
   /** Tu puesto (0: solo miras). */
   you = 0;
+  /** Tick en el que empezó la muerte súbita. */
+  suddenAt: number | null = null;
   latest: TickSnap | null = null;
   private field: FieldSnap | null = null;
   private cells: number[] = [];
@@ -86,7 +90,7 @@ export class GameClient {
   private held: Dir[] = [];
   private tapped: Dir | null = null;
   private pending: { cell: number; until: number }[] = [];
-  private deaths: { slot: number; enemy?: EnemyKind; x: number; y: number; at: number }[] = [];
+  private deaths: { slot: number; enemy?: EnemyKind; x: number; y: number; at: number; mine: boolean }[] = [];
   private puffs: { cell: number; kind: Puff['kind']; at: number }[] = [];
   private particles: Particle[] = [];
   /** Tu posición adelantada. Sin `synced` se muestra la del servidor hasta volver a coincidir. */
@@ -99,6 +103,7 @@ export class GameClient {
 
   reset() {
     this.latest = null;
+    this.suddenAt = null;
     this.field = null;
     this.snaps = [];
     this.offset = Infinity;
@@ -118,6 +123,10 @@ export class GameClient {
     if (this.latest && s.n < this.latest.n) this.reset();
     if (this.latest && this.latest.n < 0 && s.n >= 0) this.onFx('start');
     this.latest = s;
+    if (s.sd && this.suddenAt === null) {
+      this.suddenAt = s.n;
+      this.onFx('sudden');
+    }
     this.snaps.push(s);
     if (this.snaps.length > KEEP_SNAPS) this.snaps.shift();
     const offset = now - s.n * TICK_MS;
@@ -128,7 +137,7 @@ export class GameClient {
       if (ev.e === 'pick') this.onFx('item');
       else if (ev.e === 'die') {
         const f = s.f.find((x) => x.i === ev.slot);
-        if (f) this.deaths.push({ slot: ev.slot, enemy: f.t, x: f.x, y: f.y, at: now });
+        if (f) this.deaths.push({ slot: ev.slot, enemy: f.t, x: f.x, y: f.y, at: now, mine: !s.sd && ev.by === this.you && this.you !== ev.slot && this.you > 0 });
         this.onFx(ev.slot === this.you ? 'me-die' : 'die');
       }
     }
@@ -144,6 +153,11 @@ export class GameClient {
       const mine = new Set(this.pending.map((p) => p.cell));
       if (next.bombs.some(([c]) => !before.has(c) && !mine.has(c))) this.onFx('bomb');
       const burning = new Set(prev.flames.filter(([, end]) => end > tick).map(([c, end]) => `${c}/${end}`));
+      cells.forEach((c, cell) => {
+        if (c !== Cell.Wall || this.cells[cell] === Cell.Wall) return;
+        this.burst(cell, true);
+        this.onFx('wall');
+      });
       const fresh = next.flames.filter(([c, end]) => !burning.has(`${c}/${end}`));
       if (fresh.length) this.onFx('boom');
       for (const [cell, , shape] of fresh) {
@@ -293,7 +307,7 @@ export class GameClient {
       flames: field.flames.filter(([, end]) => end > serverTick).map(([cell, end, shape]) => ({ cell, shape, left: (end - serverTick) / FLAME_TICKS })),
       puffs: this.puffs.map((p) => ({ cell: p.cell, kind: p.kind, t: (now - p.at) / PUFF_MS })),
       fighters: this.fighters(serverTick - DELAY_TICKS),
-      deaths: this.deaths.map((d) => ({ slot: d.slot, enemy: d.enemy, x: d.x, y: d.y, t: (now - d.at) / DEATH_MS })),
+      deaths: this.deaths.map((d) => ({ slot: d.slot, enemy: d.enemy, x: d.x, y: d.y, t: (now - d.at) / DEATH_MS, mine: d.mine })),
       particles: this.particles,
     };
   }

@@ -24,6 +24,7 @@ export interface PlayerView {
   ready: boolean;
   online: boolean;
   team: Team;
+  bot: boolean;
 }
 
 export interface RoomView {
@@ -32,12 +33,17 @@ export interface RoomView {
   mode: Mode;
   /** Puesto del anfitrión. */
   host: number;
-  /** Tu puesto. */
+  /** Tu puesto (0: miras, y entras en cuanto haya sitio). */
   you: number;
   max: number;
   settings: Settings;
   players: PlayerView[];
-  result: (MatchResult & { scores: Record<number, number> }) | null;
+  /** Cuántas personas miran o esperan puesto. */
+  watching: number;
+  /** Nivel de la campaña. */
+  level: number;
+  /** `counts`: si la partida suma al marcador (contra puros bots, no). */
+  result: (MatchResult & { scores: Record<number, number>; counts: boolean }) | null;
 }
 
 export interface ChatMsg {
@@ -73,6 +79,8 @@ export interface FighterSnap {
   e: number;
   /** qué enemigo es (solo en la campaña) */
   t?: EnemyKind;
+  /** vidas (solo en la campaña) */
+  v?: number;
 }
 
 export interface FieldSnap {
@@ -85,12 +93,15 @@ export interface FieldSnap {
   bombs: [cell: number, owner: number, at: number][];
   /** `shape`: qué trozo de la explosión es (ver FlameCell) */
   flames: [cell: number, end: number, shape: number][];
+  /** Muerte súbita: las próximas casillas donde cae un muro. */
+  warn?: number[];
 }
 
 export type GameEvent =
   | { e: 'pick'; slot: number; item: ItemKind }
   | { e: 'die'; slot: number; by: number }
-  | { e: 'map' };
+  | { e: 'map' }
+  | { e: 'sudden' };
 
 export interface TickSnap {
   /** Tick; negativo durante la cuenta atrás. */
@@ -98,18 +109,27 @@ export interface TickSnap {
   /** Segundos que quedan. */
   left: number;
   f: FighterSnap[];
+  /** Muerte súbita. */
+  sd?: 1;
+  /** Puntos de cada equipo: rojo y azul. */
+  pts?: [number, number];
   ev?: GameEvent[];
   /** Solo viene cuando el mapa cambió. */
   field?: FieldSnap;
 }
 
 export type ClientMsg =
-  | { t: 'hello'; name: string; color: number; mode: Mode }
+  /** `create`: abre la sala si no hay nadie. Sin él, un código mal escrito no crea nada. */
+  | { t: 'hello'; name: string; color: number; mode: Mode; create?: boolean }
+  /** La sesión V3D1, para que el servidor guarde tus resultados. */
+  | { t: 'account'; token: string }
   | { t: 'profile'; name: string; color: number }
   | { t: 'ready'; ready: boolean }
   | { t: 'settings'; settings: Partial<Settings> }
   | { t: 'mode'; mode: Mode }
   | { t: 'team'; team: Team }
+  | { t: 'bot' }
+  | { t: 'kick'; slot: number }
   | { t: 'start' }
   | { t: 'again' }
   | { t: 'step'; e: number; d: Dir }
@@ -121,6 +141,8 @@ export type ServerMsg =
   | { t: 'room'; room: RoomView }
   | { t: 'tick'; s: TickSnap }
   | { t: 'chat'; msgs: ChatMsg[] }
-  /** No pudiste entrar: sala llena o partida en curso. */
-  | { t: 'denied'; text: string }
+  /** No pudiste entrar, o te sacaron. `empty`: no hay nadie en esa sala. */
+  | { t: 'denied'; text: string; empty?: boolean }
+  /** Tu resultado ya está en tu cuenta. */
+  | { t: 'saved' }
   | { t: 'error'; text: string };

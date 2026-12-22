@@ -19,7 +19,8 @@ async function until(what, check, ms = 8000) {
 
 const code = newCode();
 class Player {
-  constructor(name, room = code, mode = 'pvp') {
+  constructor(name, room = code, mode = 'pvp', create = false) {
+    this.create = create;
     this.code = room;
     this.mode = mode;
     this.name = name;
@@ -42,7 +43,7 @@ class Player {
       for (const ev of m.s.ev ?? []) if (ev.e === 'die') this.fallen.add(ev.slot);
     };
     await new Promise((ok, no) => ((ws.onopen = ok), (ws.onerror = () => no(new Error(`Sin conexión con ${host}`)))));
-    this.send({ t: 'hello', name: this.name, color: 0, mode: this.mode });
+    this.send({ t: 'hello', name: this.name, color: 0, mode: this.mode, create: this.create });
   }
   send(m) {
     this.ws.send(JSON.stringify(m));
@@ -52,7 +53,13 @@ class Player {
   }
 }
 
-const team = ['Ana', 'Beto', 'Caro', 'Dani'].map((n) => new Player(n));
+const lost = new Player('Perdido');
+await lost.enter();
+await until('un código sin sala no crea nada', () => lost.refused);
+assert.match(lost.refused, /No hay nadie/);
+lost.ws.close();
+
+const team = ['Ana', 'Beto', 'Caro', 'Dani'].map((n) => new Player(n, code, 'pvp', n === 'Ana'));
 const [ana, beto, caro, dani] = team;
 for (const p of team) {
   await p.enter();
@@ -63,8 +70,7 @@ assert.equal(new Set(ana.room.players.map((p) => p.color)).size, 4, 'colores dis
 
 const late = new Player('Extra');
 await late.enter();
-await until('la quinta persona no cabe', () => late.refused);
-assert.match(late.refused, /llena/);
+await until('la quinta persona espera puesto', () => late.room?.you === 0);
 late.ws.close();
 
 ana.send({ t: 'start' });
@@ -75,8 +81,8 @@ ana.send({ t: 'start' });
 await until('empieza la partida', () => team.every((p) => p.snap?.n >= 0));
 
 const from = ana.me.x;
-ana.send({ t: 'step', e: ana.me.e, d: 'right' });
-await until('todos ven moverse a Ana', () => team.every((p) => p.snap.f.find((f) => f.i === 1).x === from + 32));
+ana.send({ t: 'step', e: ana.me.e, d: from === 32 ? 'right' : 'left' });
+await until('todos ven moverse a Ana', () => team.every((p) => p.snap.f.find((f) => f.i === 1).x === from + (from === 32 ? 32 : -32)));
 
 const [t0, n0] = [performance.now(), dani.ticks];
 beto.ws.close();
@@ -84,18 +90,23 @@ await until('se nota la ausencia de Beto', () => ana.room.players.some((p) => !p
 await beto.enter();
 await until('Beto recupera su puesto', () => ana.room.players.every((p) => p.online) && beto.room.you === 2);
 
-dani.send({ t: 'bomb', e: dani.me.e, c: 9 * 19 + 1 });
+dani.send({ t: 'bomb', e: dani.me.e, c: Math.round(dani.me.y / 32) * 19 + Math.round(dani.me.x / 32) });
 await until('todos ven la bomba de Dani', () => team.every((p) => p.field.bombs.some(([, owner]) => owner === 4)));
 await until('Dani cae en su propia bomba', () => team.every((p) => p.fallen.has(4)));
 await until('Dani reaparece', () => dani.me.a === 1);
 const rate = (dani.ticks - n0) / ((performance.now() - t0) / 1000);
 assert.ok(rate > 26 && rate < 34, `el reloj va a ${rate.toFixed(1)} ticks por segundo`);
 
-for (const p of [beto, caro, dani]) p.send({ t: 'leave' });
+for (const p of [caro, dani]) p.send({ t: 'leave' });
+await wait(100);
+beto.send({ t: 'leave' });
 await until('gana quien se queda', () => ana.room.phase === 'over');
 assert.equal(ana.room.result.winner, 1);
 ana.send({ t: 'again' });
 await until('vuelve a la sala de espera', () => ana.room.phase === 'lobby');
+ana.send({ t: 'bot' });
+ana.send({ t: 'start' });
+await until('juega contra un bot', () => ana.room.phase === 'playing' && ana.room.players[1].bot);
 ana.send({ t: 'leave' });
 await wait(50);
 for (const p of team) p.ws.close();
@@ -103,7 +114,7 @@ console.log(`✓ Sala ${code}: 4 jugadores, reconexión, bombas y final correcto
 
 // ----- guerra por equipos: ocho jugadores -----
 const big = newCode();
-const army = Array.from({ length: 8 }, (_, i) => new Player(`Rec${i + 1}`, big, 'teams'));
+const army = Array.from({ length: 8 }, (_, i) => new Player(`Rec${i + 1}`, big, 'teams', i === 0));
 for (const p of army) {
   await p.enter();
   await until(`${p.name} entra`, () => p.room);
@@ -112,7 +123,7 @@ const boss = army[0];
 await until('hay ocho personas, cuatro por equipo', () => [1, 2].every((t) => boss.room.players.filter((p) => p.team === t).length === 4));
 const ninth = new Player('Noveno', big, 'teams');
 await ninth.enter();
-await until('la novena persona no cabe', () => ninth.refused);
+await until('la novena persona espera puesto', () => ninth.room?.you === 0);
 ninth.ws.close();
 for (const p of army.slice(1)) p.send({ t: 'ready', ready: true });
 await until('los ocho están listos', () => boss.room.players.filter((p) => p.ready).length === 7);

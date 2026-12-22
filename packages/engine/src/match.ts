@@ -1,11 +1,12 @@
 import {
   BOMBS_BASE,
   BOT_SPEED,
-  COOP_BOTS,
   COUNTDOWN_TICKS,
   ENEMIES,
+  FALL_TICKS,
   FLAME_TICKS,
   FUSE_TICKS,
+  LIVES,
   MODES,
   QUEUE_MAX,
   RANGE_BASE,
@@ -14,8 +15,11 @@ import {
   SPEED_BASE,
   SPEED_MAX,
   SPEED_STEP,
+  SUDDEN_DELAY,
+  SUDDEN_KIT,
   TICK_RATE,
   TILE,
+  enemiesAt,
   type ModeRules,
 } from './constants';
 import { thinkBot } from './bots';
@@ -27,17 +31,18 @@ import {
   generateField,
   neighbour,
   rowOf,
+  spiral,
   type Dir,
   type Field,
   type ItemKind,
 } from './field';
 import { THEMES, type EnemyKind, type FieldSnap, type FighterSnap, type GameEvent, type Mode, type Team, type Theme, type TickSnap } from './protocol';
-import { createRng, type Rng } from './rng';
+import { createRng, shuffled, type Rng } from './rng';
 
 type Order = { kind: 'step'; dir: Dir } | { kind: 'bomb'; cell: number };
 
 export interface Fighter {
-  /** 1 a 4: jugadores. Negativo: enemigos de la campaña. */
+  /** 1 a 8: jugadores. Negativo: enemigos de la campaña. */
   slot: number;
   bot: boolean;
   /** Qué enemigo de la campaña es (null: un jugador, o un bot que juega como tal). */
@@ -61,6 +66,8 @@ export interface Fighter {
   /** Tick en el que reaparece (0: no reaparece). */
   respawnAt: number;
   shieldUntil: number;
+  /** Vidas que le quedan en la campaña (null: sin límite). */
+  lives: number | null;
   score: number;
   speed: number;
   range: number;
@@ -91,12 +98,16 @@ export interface MatchOptions {
   items: readonly ItemKind[];
   /** `team` solo cuenta en el modo por equipos. */
   players: readonly { slot: number; bot?: boolean; team?: Team }[];
+  /** Sortea quién sale de cada esquina (y el lado de cada equipo). */
+  shuffle?: boolean;
+  /** Nivel de la campaña, desde 1. */
+  level?: number;
 }
 
 /** `winner`: puesto del ganador, equipo ganador, 'team' o 'bots' en campaña, null si hubo empate. */
 export interface MatchResult {
   winner: number | 'red' | 'blue' | 'team' | 'bots' | null;
-  reason: 'score' | 'time' | 'cleared' | 'wiped' | 'abandoned';
+  reason: 'score' | 'time' | 'sudden' | 'cleared' | 'wiped' | 'abandoned';
 }
 
 /** Las esquinas y, en la guerra, también la mitad de cada lado. El puesto 1 sale de la primera. */
@@ -117,7 +128,9 @@ function openSpawns({ cols, rows, max }: ModeRules) {
 const TEAM_ROWS = [1, 11, 4, 8];
 const teamSpawns = ({ cols }: ModeRules, team: number) => TEAM_ROWS.map((r) => cellAt(team === 1 ? 1 : cols - 2, r));
 const COOP_SPAWNS = [cellAt(1, 1), cellAt(1, MODES.coop.rows - 2)];
-const BOT_SPAWNS = [cellAt(MODES.coop.cols - 2, 1), cellAt(MODES.coop.cols - 2, MODES.coop.rows - 2), cellAt(9, 5)];
+const BOT_SPAWNS = [cellAt(MODES.coop.cols - 2, 1), cellAt(MODES.coop.cols - 2, MODES.coop.rows - 2), cellAt(9, 5), cellAt(13, 5), cellAt(7, 1), cellAt(7, 9)];
+/** Por mucho que suba el nivel, siempre se les puede dejar atrás. */
+const ENEMY_TOP_SPEED = SPEED_BASE - 0.2;
 
 /**
  * Una partida. Es la única autoridad: los jugadores piden pasos y bombas, y aquí se decide
@@ -137,26 +150,37 @@ export class Match {
   fighters: Fighter[];
   result: MatchResult | null = null;
 
+  /** Muerte súbita: los muros que van cayendo y cuándo empiezan. */
+  sudden: { from: number; cells: number[] } | null = null;
+  /** Puntos de quienes dejaron su equipo a media partida: el equipo los conserva. */
+  private left: Record<number, number> = {};
   private events: GameEvent[] = [];
   private fieldDirty = true;
 
   constructor(private readonly options: MatchOptions) {
     this.mode = options.mode;
     this.rules = MODES[options.mode];
-    this.lastTick = this.rules.seconds * TICK_RATE;
+    const level = options.level ?? 1;
+    const extra = this.mode === 'coop' ? 15 * (enemiesAt(level) - enemiesAt(1)) : 0;
+    this.lastTick = (this.rules.seconds + extra) * TICK_RATE;
     this.theme = options.theme;
     this.rng = createRng(options.seed);
-    const spawns = this.mode === 'coop' ? COOP_SPAWNS : openSpawns(this.rules);
-    const sides: Record<number, number[]> = { 1: teamSpawns(this.rules, 1), 2: teamSpawns(this.rules, 2) };
-    this.fighters = options.players.map((p) => {
-      const spawn = this.mode === 'teams' ? sides[p.team || 1].shift()! : spawns[p.slot - 1];
+    const open = this.mode === 'coop' ? COOP_SPAWNS : openSpawns(this.rules);
+    // Se sortean las primeras: dos jugadores salen siempre de esquinas opuestas
+    const drawn = options.shuffle ? shuffled(this.rng, open.slice(0, options.players.length)) : null;
+    const swap = options.shuffle && this.rng() < 0.5;
+    const sides: Record<number, number[]> = { 1: teamSpawns(this.rules, swap ? 2 : 1), 2: teamSpawns(this.rules, swap ? 1 : 2) };
+    this.fighters = options.players.map((p, i) => {
+      const spawn = this.mode === 'teams' ? sides[p.team || 1].shift()! : drawn ? drawn[i] : open[p.slot - 1];
       return this.createFighter(p.slot, !!p.bot, spawn, this.mode === 'teams' ? p.team || 1 : this.mode === 'coop' ? 1 : p.slot);
     });
     if (this.mode === 'coop') {
-      const kinds = Object.keys(ENEMIES) as EnemyKind[];
-      for (let i = 0; i < COOP_BOTS; i++) {
-        const [enemy] = kinds.splice(Math.floor(this.rng() * kinds.length), 1);
-        this.fighters.push(this.createFighter(-(i + 1), true, BOT_SPAWNS[i], -1, enemy));
+      const kinds: EnemyKind[] = [];
+      for (let i = 0; i < enemiesAt(level); i++) {
+        if (!kinds.length) kinds.push(...shuffled(this.rng, Object.keys(ENEMIES) as EnemyKind[]));
+        const f = this.createFighter(-(i + 1), true, BOT_SPAWNS[i], -1, kinds.pop());
+        f.speed = Math.min(ENEMY_TOP_SPEED, f.speed * (1 + 0.06 * (level - 1)));
+        this.fighters.push(f);
       }
     }
     this.field = this.newField();
@@ -178,6 +202,7 @@ export class Match {
       alive: true,
       respawnAt: 0,
       shieldUntil: -COUNTDOWN_TICKS,
+      lives: this.mode === 'coop' && !enemy ? LIVES : null,
       score: 0,
       ...this.baseStats(bot, enemy),
       rest: 0,
@@ -242,6 +267,8 @@ export class Match {
 
   /** Alguien se fue de la partida. */
   remove(slot: number) {
+    const gone = this.fighter(slot);
+    if (gone && this.mode === 'teams') this.left[gone.team] = (this.left[gone.team] ?? 0) + gone.score;
     this.fighters = this.fighters.filter((f) => f.slot !== slot);
     if (this.result) return;
     const humans = this.fighters.filter((f) => f.team !== -1);
@@ -274,10 +301,11 @@ export class Match {
       this.pickup(f);
     }
     this.burnFuses();
+    this.dropWall();
     this.flames = this.flames.filter((x) => x.end > this.tick);
     this.applyFlames();
     this.checkEnd();
-    if (!this.result) this.renewField();
+    if (!this.result && !this.sudden) this.renewField();
   }
 
   private move(f: Fighter) {
@@ -371,9 +399,12 @@ export class Match {
     f.alive = false;
     this.correct(f);
     // Los enemigos de la campaña no vuelven: hay que poder acabar con ellos
-    f.respawnAt = f.team === -1 ? 0 : this.tick + RESPAWN_TICKS;
+    if (f.lives) f.lives--;
+    const back = f.team !== -1 && f.lives !== 0 && !this.sudden;
+    f.respawnAt = back ? this.tick + RESPAWN_TICKS : 0;
     const killer = this.fighter(by);
-    if (killer) {
+    // En la muerte súbita ya no se cuentan puntos: vale quedar en pie
+    if (killer && !this.sudden) {
       if (killer.team === f.team) killer.score = Math.max(0, killer.score - 1);
       else killer.score++;
     }
@@ -394,19 +425,83 @@ export class Match {
 
   private checkEnd() {
     if (this.mode === 'coop') {
-      const alive = (team: number) => this.fighters.some((f) => f.team === team && f.alive);
+      const alive = (team: number) => this.fighters.some((f) => f.team === team && (f.alive || !!f.lives));
       if (!alive(1)) this.finish('bots', 'wiped');
       else if (!alive(-1)) this.finish('team', 'cleared');
       else if (this.tick >= this.lastTick) this.finish('bots', 'time');
       return;
     }
-    const totals = new Map<number, number>();
-    for (const f of this.fighters) totals.set(f.team, (totals.get(f.team) ?? 0) + f.score);
+    if (this.sudden) {
+      const standing = [...new Set(this.fighters.filter((f) => f.alive).map((f) => f.team))];
+      if (standing.length < 2) this.finish(standing.length ? this.sideOf(standing[0]) : null, 'sudden');
+      return;
+    }
+    const totals = this.totals();
     const best = Math.max(...totals.values());
     const { goal } = this.rules;
     if (best < goal && this.tick < this.lastTick) return;
     const top = [...totals].filter(([, points]) => points === best);
-    this.finish(top.length === 1 ? this.sideOf(top[0][0]) : null, best >= goal ? 'score' : 'time');
+    if (top.length > 1) this.startSudden(top.map(([team]) => team));
+    else this.finish(this.sideOf(top[0][0]), best >= goal ? 'score' : 'time');
+  }
+
+  /** Puntos de cada equipo (sin equipos, de cada puesto). */
+  private totals() {
+    const out = new Map<number, number>();
+    for (const f of this.fighters) out.set(f.team, (out.get(f.team) ?? this.left[f.team] ?? 0) + f.score);
+    return out;
+  }
+
+  // ----- muerte súbita -----
+
+  /** Hay empate: los empatados vuelven a su salida, nadie reaparece y el mapa se cierra. */
+  private startSudden(tied: number[]) {
+    this.bombs = [];
+    this.flames = [];
+    for (const f of this.fighters) {
+      if (tied.includes(f.team)) {
+        this.respawn(f);
+        Object.assign(f, SUDDEN_KIT);
+      } else {
+        f.alive = false;
+        f.respawnAt = 0;
+        this.correct(f);
+      }
+    }
+    const { cols, rows } = this.rules;
+    // Se sortea por qué esquina empieza: siempre hay alguien en una de ellas
+    const [flipC, flipR] = [this.rng() < 0.5, this.rng() < 0.5];
+    const cells = spiral(cols, rows).map((x) => cellAt(flipC ? cols - 1 - colOf(x) : colOf(x), flipR ? rows - 1 - rowOf(x) : rowOf(x)));
+    this.sudden = { from: this.tick + SUDDEN_DELAY, cells };
+    this.events.push({ e: 'sudden' });
+    this.fieldDirty = true;
+  }
+
+  /** Las próximas casillas donde caerá un muro. */
+  falling(n: number): number[] {
+    return this.sudden?.cells.slice(0, n) ?? [];
+  }
+
+  private dropWall() {
+    const s = this.sudden;
+    if (!s || this.tick < s.from || (this.tick - s.from) % FALL_TICKS || !s.cells.length) return;
+    const cell = s.cells.shift()!;
+    this.field.grid[cell] = Cell.Wall;
+    this.field.hidden.delete(cell);
+    this.items.delete(cell);
+    this.bombs = this.bombs.filter((b) => b.cell !== cell);
+    this.fieldDirty = true;
+    for (const f of this.fighters) {
+      if (!f.alive || (f.from !== cell && f.to !== cell)) continue;
+      const here = this.cellOf(f);
+      if (here === cell) this.kill(f, 0);
+      else {
+        // iba hacia ese hueco, o acababa de salir de él: se queda donde está
+        f.from = f.to = here;
+        f.progress = 0;
+        this.correct(f);
+      }
+    }
   }
 
   /** Fuera de la campaña, cuando ya no quedan ladrillos se pasa al siguiente mapa. */
@@ -438,6 +533,7 @@ export class Match {
       items: [...this.items],
       bombs: this.bombs.map((b) => [b.cell, b.owner, b.at]),
       flames: this.flames.map((f) => [f.cell, f.end, f.shape]),
+      ...(this.sudden ? { warn: this.falling(3) } : {}),
     };
   }
 
@@ -458,6 +554,7 @@ export class Match {
       b: f.maxBombs,
       e: f.epoch,
       ...(f.enemy ? { t: f.enemy } : {}),
+      ...(f.lives !== null ? { v: f.lives } : {}),
     };
   }
 
@@ -467,6 +564,8 @@ export class Match {
       n: this.tick,
       left: Math.max(0, Math.ceil((this.lastTick - Math.max(0, this.tick)) / TICK_RATE)),
       f: this.fighters.map((f) => this.fighterSnap(f)),
+      ...(this.sudden ? { sd: 1 as const } : {}),
+      ...(this.mode === 'teams' ? { pts: [1, 2].map((t) => this.totals().get(t) ?? this.left[t] ?? 0) as [number, number] } : {}),
       ...(this.events.length && !full ? { ev: this.events } : {}),
       ...(full || this.fieldDirty ? { field: this.fieldSnap() } : {}),
     };

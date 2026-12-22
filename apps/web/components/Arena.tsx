@@ -1,12 +1,12 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { MODES, TICK_RATE, type Dir, type FighterSnap, type RoomView, type Team } from '@bb/engine';
+import { MODES, OVER_SECONDS, TICK_RATE, type Dir, type FighterSnap, type RoomView, type Team } from '@bb/engine';
 import { COLORS, TEAMS } from '@/lib/config';
 import type { GameClient } from '@/lib/game/client';
 import { REACH, aim } from '@/lib/game/stick';
 import { buzz, toggleMuted, useMuted } from '@/lib/sound';
-import { Icon, Soldier } from './bits';
+import { Icon, Soldier, SureButton } from './bits';
 import { Board } from './Board';
 import type { Conn } from './Lobby';
 
@@ -27,6 +27,10 @@ interface Hud {
   scores: Record<number, number>;
   me: FighterSnap | undefined;
   enemies: number;
+  lives: Record<number, number>;
+  teams: [number, number];
+  /** Muerte súbita: recién empezada (se anuncia) o en curso. */
+  sudden: 'new' | 'on' | null;
 }
 
 export function Arena({ conn, room }: { conn: Conn; room: RoomView }) {
@@ -35,6 +39,8 @@ export function Arena({ conn, room }: { conn: Conn; room: RoomView }) {
   const hudKey = useRef('');
   const muted = useMuted();
   const playing = room.phase === 'playing';
+  const watching = !room.you;
+  const coop = room.mode === 'coop';
 
   // El marcador solo se vuelve a pintar cuando cambia algo que muestra
   const onFrame = useCallback(() => {
@@ -47,15 +53,18 @@ export function Arena({ conn, room }: { conn: Conn; room: RoomView }) {
       scores: Object.fromEntries(s.f.filter((f) => f.i > 0).map((f) => [f.i, f.k])),
       me,
       enemies: s.f.filter((f) => f.i < 0 && f.a).length,
+      lives: Object.fromEntries(s.f.filter((f) => f.v !== undefined).map((f) => [f.i, f.v!])),
+      teams: s.pts ?? [0, 0],
+      sudden: !s.sd ? null : s.n - (game.suddenAt ?? s.n) < 2.5 * TICK_RATE ? 'new' : 'on',
     };
-    const key = JSON.stringify([next.left, next.count, next.scores, me?.b, me?.r, me?.s, me?.a, next.enemies]);
+    const key = JSON.stringify([next.left, next.count, next.scores, me?.b, me?.r, me?.s, me?.a, next.enemies, next.lives, next.teams, next.sudden]);
     if (key === hudKey.current) return;
     hudKey.current = key;
     setHud(next);
   }, [game]);
 
   useEffect(() => {
-    if (!playing) return;
+    if (!playing || watching) return;
     const down = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const dir = KEYS[e.code];
@@ -76,14 +85,13 @@ export function Arena({ conn, room }: { conn: Conn; room: RoomView }) {
       window.removeEventListener('keyup', up);
       window.removeEventListener('blur', stop);
     };
-  }, [game, playing]);
+  }, [game, playing, watching]);
 
   // Los equipos no cambian en plena partida: quien se fue sigue con su color mientras se vea
   const known = useRef(new Map<number, number>());
   for (const p of room.players) known.current.set(p.slot, uniform(p));
   const colorOf = (slot: number) => known.current.get(slot) ?? 0;
   const { cols, rows, seconds, goal } = MODES[room.mode];
-  const total = (team: Team) => room.players.reduce((n, p) => n + (p.team === team ? (hud?.scores[p.slot] ?? 0) : 0), 0);
 
   return (
     <main
@@ -99,17 +107,23 @@ export function Arena({ conn, room }: { conn: Conn; room: RoomView }) {
                 <li key={t} className="team" style={{ '--c': COLORS[TEAMS[t].color].hex } as React.CSSProperties}>
                   <span>Equipo {TEAMS[t].name}</span>
                   <strong>
-                    {total(t)} <small>de {goal}</small>
+                    {hud?.teams[t - 1] ?? 0} <small>de {goal}</small>
                   </strong>
                 </li>
               ))
             : room.players.map((p) => (
                 <li key={p.slot} style={{ '--c': COLORS[p.color].hex } as React.CSSProperties} data-away={!p.online}>
                   <span>{p.name}</span>
-                  <strong>{hud?.scores[p.slot] ?? 0}</strong>
+                  {coop ? (
+                    <strong aria-label="Vidas">
+                      <Icon kind="helmet" size={24} /> {hud?.lives[p.slot] ?? 0}
+                    </strong>
+                  ) : (
+                    <strong>{hud?.scores[p.slot] ?? 0}</strong>
+                  )}
                 </li>
               ))}
-          {room.mode === 'coop' && (
+          {coop && (
             <li style={{ '--c': COLORS.at(-1)!.hex } as React.CSSProperties}>
               <span>Enemigos</span>
               <strong>{hud?.enemies ?? 0}</strong>
@@ -124,34 +138,55 @@ export function Arena({ conn, room }: { conn: Conn; room: RoomView }) {
       <div className="stage">
         <Board game={game} colorOf={colorOf} onFrame={onFrame} label="Tablero de juego" />
         {playing && !!hud?.count && <p className="veil count">{hud.count}</p>}
-        {playing && hud?.me && !hud.me.a && <p className="fallen">¡Te alcanzó el fuego!</p>}
+        {playing && hud?.sudden === 'new' && (
+          <p className="sudden" role="status">
+            ¡Muerte súbita!
+            <small>El mapa se cierra: gana quien quede en pie</small>
+          </p>
+        )}
+        {playing && hud?.me && !hud.me.a && hud.sudden !== 'new' && (
+          <p className="fallen">{hud.sudden || hud.lives[room.you] === 0 ? 'Quedaste fuera' : '¡Te alcanzó el fuego!'}</p>
+        )}
         {room.phase === 'over' && <Result conn={conn} room={room} />}
       </div>
 
       <div className="stats">
-        <span title="Bombas a la vez">
-          <Icon kind="bomb" size={40} /> {hud?.me?.b ?? 1}
-        </span>
-        <span title="Alcance del fuego">
-          <Icon kind="fire" size={40} /> {hud?.me?.r ?? 2}
-        </span>
-        <span title="Velocidad">
-          <Icon kind="speed" size={40} /> {(hud?.me?.s ?? 4) - 3}
-        </span>
+        {watching ? (
+          <p className="watching" role="status">
+            Estás mirando: entras en la próxima
+          </p>
+        ) : (
+          <>
+            <span title="Bombas a la vez">
+              <Icon kind="bomb" size={40} /> {hud?.me?.b ?? 1}
+            </span>
+            <span title="Alcance del fuego">
+              <Icon kind="fire" size={40} /> {hud?.me?.r ?? 2}
+            </span>
+            <span title="Velocidad">
+              <Icon kind="speed" size={40} /> {(hud?.me?.s ?? 4) - 3}
+            </span>
+          </>
+        )}
         <span className="gap" />
         <FullScreen />
         <button className="tool" aria-label="Sonido" aria-pressed={!muted} onClick={toggleMuted}>
           <Icon kind={muted ? 'muted' : 'sound'} size={40} />
         </button>
-        <Leave
-          onLeave={() => {
+        <SureButton
+          className="tool"
+          label="Salir de la partida"
+          ask="¿Salir?"
+          onSure={() => {
             send({ t: 'leave' });
             location.assign('/');
           }}
-        />
+        >
+          <Icon kind="exit" size={40} />
+        </SureButton>
       </div>
 
-      {playing && <Pad game={game} />}
+      {playing && !watching && <Pad game={game} />}
     </main>
   );
 }
@@ -162,6 +197,7 @@ const uniform = (p: { color: number; team: Team }) => (p.team ? TEAMS[p.team].co
 const REASONS = {
   score: 'La meta de puntos se alcanzó antes de tiempo',
   time: 'Se acabó el tiempo',
+  sudden: 'La muerte súbita rompió el empate',
   cleared: 'No quedó ni un enemigo',
   wiped: 'No quedó ningún jugador en pie',
   abandoned: 'Los demás se fueron de la partida',
@@ -178,7 +214,7 @@ function Result({ conn, room }: { conn: Conn; room: RoomView }) {
       ? '¡Ganó tu equipo!'
       : `Ganó el equipo ${TEAMS[side].name}`
     : r.winner === 'team'
-      ? '¡Campaña superada!'
+      ? `¡Nivel ${room.level} superado!`
       : r.winner === 'bots'
         ? 'Ganaron los bots'
         : r.winner === null
@@ -197,14 +233,45 @@ function Result({ conn, room }: { conn: Conn; room: RoomView }) {
       )}
       <h1>{title}</h1>
       <p>{REASONS[r.reason]}</p>
-      {room.host === room.you ? (
-        <button className="btn main" onClick={() => conn.send({ t: 'again' })}>
+      {!r.counts && room.you > 0 && (
+        <p className="hint">{r.reason === 'abandoned' ? 'Duró muy poco' : 'Partida de práctica'}: no suma a tu marcador</p>
+      )}
+      <Next conn={conn} room={room} />
+    </div>
+  );
+}
+
+/** Qué sigue: la revancha empieza sola cuando todos la piden, y si nadie decide se vuelve a la sala. */
+function Next({ conn, room }: { conn: Conn; room: RoomView }) {
+  const [left, setLeft] = useState(OVER_SECONDS);
+  useEffect(() => {
+    const id = setInterval(() => setLeft((n) => Math.max(0, n - 1)), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const me = room.players.find((p) => p.slot === room.you);
+  const coop = room.mode === 'coop';
+  const people = room.players.filter((p) => !p.bot && p.online);
+  const eager = people.filter((p) => p.ready).length;
+  const alone = !coop && room.players.length + room.watching < 2;
+  return (
+    <>
+      {me && !alone && (
+        <button className="btn main" disabled={me.ready} onClick={() => conn.send({ t: 'ready', ready: true })}>
+          {me.ready ? 'Esperando a los demás' : !coop ? 'Revancha' : room.result?.winner === 'team' ? 'Siguiente nivel' : 'Intentar de nuevo'}
+          {people.length > 1 && (
+            <small>
+              {eager} de {people.length} listos
+            </small>
+          )}
+        </button>
+      )}
+      {room.host === room.you && (
+        <button className="btn" onClick={() => conn.send({ t: 'again' })}>
           Volver a la sala
         </button>
-      ) : (
-        <p className="hint">Esperando a que el anfitrión vuelva a la sala</p>
       )}
-    </div>
+      <p className="hint">{left ? `Todos vuelven a la sala en ${left} s` : 'Volviendo a la sala…'}</p>
+    </>
   );
 }
 
@@ -224,26 +291,6 @@ function FullScreen() {
   return (
     <button className="tool" aria-label={full ? 'Salir de pantalla completa' : 'Pantalla completa'} onClick={toggle}>
       <Icon kind={full ? 'shrink' : 'expand'} size={44} />
-    </button>
-  );
-}
-
-/** Pide un segundo toque: en plena partida es fácil rozarlo. */
-function Leave({ onLeave }: { onLeave: () => void }) {
-  const [sure, setSure] = useState(false);
-  useEffect(() => {
-    if (!sure) return;
-    const id = setTimeout(() => setSure(false), 3000);
-    return () => clearTimeout(id);
-  }, [sure]);
-  return (
-    <button
-      className="tool"
-      data-sure={sure}
-      aria-label={sure ? 'Toca otra vez para salir' : 'Salir de la partida'}
-      onClick={() => (sure ? onLeave() : setSure(true))}
-    >
-      {sure ? '¿Salir?' : <Icon kind="exit" size={40} />}
     </button>
   );
 }

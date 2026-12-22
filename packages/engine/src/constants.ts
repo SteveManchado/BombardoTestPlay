@@ -16,7 +16,21 @@ export const RESPAWN_TICKS = 1.5 * TICK_RATE;
 /** Al reaparecer nadie te puede quemar durante este rato. */
 export const SHIELD_TICKS = 1.5 * TICK_RATE;
 
-export const COOP_BOTS = 3;
+/** Campaña: vidas de cada jugador y enemigos de cada nivel (del 5 en adelante solo se aceleran). */
+export const LIVES = 3;
+export const enemiesAt = (level: number) => Math.min(6, 1 + level);
+/** Muerte súbita: respiro inicial y ticks entre un muro y el siguiente. */
+export const SUDDEN_DELAY = 3 * TICK_RATE;
+export const FALL_TICKS = 6;
+/** Mejoras con las que todos empiezan la muerte súbita. */
+export const SUDDEN_KIT = { range: 3, maxBombs: 2 };
+/** Si los demás se van antes de esto, la partida no cuenta para el marcador. */
+export const MIN_MATCH_TICKS = 30 * TICK_RATE;
+/** Lo que se espera la revancha antes de volver todos a la sala. */
+export const OVER_SECONDS = 25;
+/** Con todos listos, lo que se espera a un anfitrión que no responde. */
+export const HOST_IDLE_SECONDS = 40;
+export const WATCHERS_MAX = 8;
 export const BRICK_DENSITY = 0.6;
 
 /** Velocidad en píxeles por tick (una casilla mide 32). */

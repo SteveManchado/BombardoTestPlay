@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "predev": "node -e \"fs.mkdirSync('../web/out',{recursive:true})\"",
-    "dev": "wrangler dev --port 1998 --ip 127.0.0.1 --var ALLOWED_ORIGINS:http://localhost:3010",
+    "dev": "wrangler dev --port 1998 --ip 127.0.0.1 --var ALLOWED_ORIGINS:http://localhost:3010 --var FORCE_HTTPS:false",
     "deploy": "npm run build -w @bb/web --prefix ../.. && wrangler deploy",
     "typecheck": "tsc --noEmit"
   },

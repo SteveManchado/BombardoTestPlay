@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { COLOR_COUNT, NAME_MAX, type ItemKind } from '@bb/engine';
 import { COLORS } from '@/lib/config';
 import { CHEER, IDLE, ITEM, loadSprites, type Pos } from '@/lib/game/sprites';
@@ -26,7 +26,7 @@ const UI = {
 } as const satisfies Record<string, Pos>;
 
 /** Dibujos de controles.png; en sus dos últimas filas están los del ranking y la tienda. */
-const CONTROL = { expand: [0, 1], shrink: [1, 1], rotate: [2, 1] } as const satisfies Record<string, Pos>;
+const CONTROL = { expand: [0, 1], shrink: [1, 1], rotate: [2, 1], helmet: [2, 3] } as const satisfies Record<string, Pos>;
 
 const SHEETS = [
   ['item', ITEM],
@@ -67,6 +67,27 @@ export function Soldier({ color, cheer = false, size = 64 }: { color: number; ch
     };
   }, [color, cheer]);
   return <canvas ref={canvas} className="soldier" width={32} height={32} style={{ width: size, height: size }} aria-hidden />;
+}
+
+/** Pide un segundo toque para lo que no se puede deshacer. */
+export function SureButton(props: { label: string; ask: string; className: string; onSure: () => void; children: React.ReactNode }) {
+  const [sure, setSure] = useState(false);
+  useEffect(() => {
+    if (!sure) return;
+    const id = setTimeout(() => setSure(false), 3000);
+    return () => clearTimeout(id);
+  }, [sure]);
+  return (
+    <button
+      type="button"
+      className={props.className}
+      data-sure={sure}
+      aria-label={sure ? `Toca otra vez: ${props.label}` : props.label}
+      onClick={() => (sure ? props.onSure() : setSure(true))}
+    >
+      {sure ? props.ask : props.children}
+    </button>
+  );
 }
 
 export function ProfileFields({

@@ -61,6 +61,12 @@ export function draw(ctx: CanvasRenderingContext2D, sprites: Sprites, scene: Sce
     ctx.globalAlpha = 1;
   }
 
+  // Muerte súbita: la sombra avisa dónde cae el siguiente muro
+  scene.field.warn?.forEach((cell, i) => {
+    ctx.fillStyle = `rgb(34 32 52 / ${(0.6 - i * 0.15) * (Math.floor(now / 100) % 2 ? 1 : 0.6)})`;
+    ctx.fillRect(colOf(cell) * T, rowOf(cell) * T, T, T);
+  });
+
   const bob = Math.sin(now / 160) * 1.5;
   for (const [cell, kind] of scene.field.items) at(bombs, ITEM[kind], cell, bob);
   for (const b of scene.bombs) {
@@ -111,11 +117,25 @@ export function draw(ctx: CanvasRenderingContext2D, sprites: Sprites, scene: Sce
     ctx.globalAlpha = 1;
     if (f.slot === you) marker(ctx, (f.x + TILE / 2) * S, (f.y - LIFT + bob) * S, COLORS[colorOf(f.slot)]?.hex ?? '#fff');
   }
+  for (const d of scene.deaths) if (d.mine) plusOne(ctx, (d.x + TILE / 2) * S, (d.y - 14 - d.t * 18) * S);
 }
 
 function heroPose(dir: Dir, moving: boolean, now: number): Pos {
   const steps = WALK[dir];
   return moving ? steps[Math.floor(now / 95) % steps.length] : IDLE[dir];
+}
+
+/** El «+1» que sube desde quien eliminaste, en píxeles. */
+function plusOne(ctx: CanvasRenderingContext2D, x: number, y: number) {
+  const px = 6;
+  const draw = (dx: number, dy: number, color: string) => {
+    ctx.fillStyle = color;
+    for (const [c, r, w, h] of [[0, 2, 3, 1], [1, 1, 1, 3], [5, 0, 1, 5], [4, 1, 1, 1]]) {
+      ctx.fillRect(Math.round(x) + (c - 3) * px + dx, Math.round(y) + r * px + dy, w * px, h * px);
+    }
+  };
+  for (const [dx, dy] of [[-4, 0], [4, 0], [0, -4], [0, 4]]) draw(dx, dy, '#222034');
+  draw(0, 0, '#fbf236');
 }
 
 /** La flecha sobre tu cabeza, hecha de píxeles. */

@@ -12,8 +12,8 @@ routes = [{ pattern = "bombardo.v3d1.com", custom_domain = true }]
 directory = "../web/out"
 binding = "ASSETS"
 not_found_handling = "404-page"
-# Lo demás son archivos y no pasa por el código
-run_worker_first = ["/parties/*", "/sala/*"]
+# Todo pasa por el código (https y caché) menos los dibujos, que se sirven directo
+run_worker_first = ["/*", "!/arte/*"]
 
 [[durable_objects.bindings]]
 name = "Room"
@@ -26,3 +26,12 @@ new_sqlite_classes = ["Room"]
 [vars]
 # Otras webs que pueden conectarse a las salas, separadas por coma (esta siempre puede)
 ALLOWED_ORIGINS = ""
+FORCE_HTTPS = "true"
+# Cuentas V3D1 (valores públicos, los mismos de la web). Para guardar resultados hace falta además
+# el secreto RESULTS_KEY: npx wrangler secret put RESULTS_KEY (ver supabase/schema.sql)
+SUPABASE_URL = "https://sjrpaskhurethlwfjoai.supabase.co"
+SUPABASE_KEY = "sb_publishable_E5NzqC8C7ApIycoP9LF_Cg_VH_17DGf"
+
+# Los errores del servidor quedan en el panel de Cloudflare
+[observability]
+enabled = true

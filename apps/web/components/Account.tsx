@@ -40,6 +40,7 @@ export function Account() {
               <Stat icon="trophy" label="Victorias" value={s.wins} />
               <Stat icon="medals" label="Puntos" value={s.points} />
               <Stat icon="campaign" label="Campañas superadas" value={`${s.cleared} de ${s.campaigns}`} />
+              <Stat icon="map" label="Nivel más alto" value={s.level} />
             </dl>
           </section>
         )}
@@ -202,7 +203,7 @@ function Access() {
       <p>
         {mode === 'up'
           ? 'Una sola cuenta para todos los juegos de V3D1. ¿Ya juegas ParesPeste con cuenta? Es la misma: toca «Ya tengo cuenta»'
-          : 'Usa el mismo correo y la misma contraseña que en ParesPeste. Lo que ya jugaste como invitado se suma'}
+          : 'Usa el mismo correo y la misma contraseña que en ParesPeste. Lo que juegues con tu sesión abierta queda en tu marcador'}
       </p>
       <form className="access" onSubmit={enter}>
         <label className="field">
@@ -223,6 +224,12 @@ function Access() {
         <button className="btn main" disabled={busy}>
           {busy ? 'Un momento…' : mode === 'up' ? 'Crear cuenta' : 'Iniciar sesión'}
         </button>
+        {mode === 'up' && (
+          <p className="hint">
+            Al crear tu cuenta aceptas los <Link href="/terminos">términos de uso</Link> y la{' '}
+            <Link href="/privacidad">política de privacidad</Link>. Tu marcador empieza de cero: lo jugado como invitado no se suma
+          </p>
+        )}
       </form>
       {google && (
         <button className="btn" disabled={busy} onClick={() => run(async () => fail(await signInWithGoogle()))}>

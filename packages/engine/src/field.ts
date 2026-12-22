@@ -50,6 +50,20 @@ export function isWall(c: number, r: number, cols: number, rows: number) {
   return r === 0 || c === 0 || r >= rows - 1 || c >= cols - 1 || (r % 2 === 0 && c % 2 === 0);
 }
 
+/** Las casillas de juego en espiral, del borde al centro: así se cierra el mapa en la muerte súbita. */
+export function spiral(cols: number, rows: number): number[] {
+  const out: number[] = [];
+  for (let k = 1; k <= Math.min(cols, rows) / 2; k++) {
+    const [left, top, right, bottom] = [k, k, cols - 1 - k, rows - 1 - k];
+    if (left > right || top > bottom) break;
+    for (let c = left; c <= right; c++) out.push(cellAt(c, top));
+    for (let r = top + 1; r <= bottom; r++) out.push(cellAt(right, r));
+    if (bottom > top) for (let c = right - 1; c >= left; c--) out.push(cellAt(c, bottom));
+    if (right > left) for (let r = bottom - 1; r > top; r--) out.push(cellAt(left, r));
+  }
+  return out.filter((cell) => !isWall(colOf(cell), rowOf(cell), cols, rows));
+}
+
 export function generateField(rng: Rng, { cols, rows, density, items, spawns }: FieldOptions): Field {
   const grid: Cell[] = [];
   const hidden = new Map<number, ItemKind>();

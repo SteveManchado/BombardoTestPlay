@@ -209,6 +209,12 @@ input::placeholder {
   grid-template-columns: repeat(8, 1fr);
   gap: 5px;
 }
+/* con el pulgar hacen falta casillas más anchas */
+@media (max-width: 480px) {
+  .swatches {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
 .swatches button {
   height: 44px;
   border: 4px solid var(--ink);
@@ -278,6 +284,34 @@ input::placeholder {
   padding: 6px 14px;
   background: var(--ink);
   font: 400 24px var(--title);
+}
+.sudden {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: fit-content;
+  height: fit-content;
+  max-width: 100%;
+  padding: 14px 24px;
+  background: var(--red);
+  color: #1d0b10;
+  font: 400 clamp(32px, 8vmin, 64px) / 1 var(--title);
+  text-align: center;
+}
+.sudden small {
+  display: block;
+  margin-top: 6px;
+  font: 500 15px/1.3 var(--body);
+}
+.result {
+  overflow-y: auto;
+  place-content: safe center;
+}
+.watching {
+  font: 500 15px/1.3 var(--body);
+}
+.result .btn small {
+  width: 100%;
 }
 .result h1 {
   font-size: clamp(38px, 9vmin, 72px);
@@ -397,6 +431,12 @@ input::placeholder {
 .prose h3 {
   font-size: 23px;
 }
+.dots {
+  padding-left: 20px;
+  display: grid;
+  gap: 8px;
+  list-style: square;
+}
 .prose .btn {
   justify-self: start;
 }
@@ -447,7 +487,7 @@ kbd {
 }
 .record {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 8px;
 }
 .record div {
@@ -533,6 +573,40 @@ kbd {
 .slots[data-many='true'] li {
   min-height: 62px;
   padding-block: 4px;
+}
+/* el anfitrión puede sumar bots y sacar gente */
+.slots li {
+  position: relative;
+}
+.add {
+  width: 100%;
+  min-height: 44px;
+  border: 2px dashed var(--ink-3);
+  background: none;
+  color: var(--paper);
+  font: 400 22px/1 var(--title);
+  cursor: pointer;
+}
+.kick {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: 400 26px/1 var(--title);
+  cursor: pointer;
+}
+.kick[data-sure='true'] {
+  background: var(--red);
+  color: #1d0b10;
+  font-size: 20px;
+}
+.slots li:has(.kick) strong {
+  padding-right: 24px;
 }
 .slots .soldier {
   grid-row: span 2;
@@ -850,6 +924,12 @@ kbd {
   .stats {
     gap: 12px;
   }
+  /* el tablero es pequeño: el final usa toda la pantalla */
+  .result {
+    position: fixed;
+    z-index: 5;
+    background: rgb(34 32 52 / 0.9);
+  }
   .pad {
     width: 100%;
     display: grid;
@@ -880,6 +960,17 @@ kbd {
     flex-basis: 40%;
   }
 }
+@media (max-width: 360px) {
+  .slots .soldier {
+    zoom: 0.65;
+  }
+  .slots strong {
+    font-size: 14px;
+  }
+  .slots li:has(.kick) strong {
+    padding-right: 14px;
+  }
+}
 @media (max-width: 700px) {
   .lobby {
     grid-template-columns: minmax(0, 1fr);
@@ -899,6 +990,13 @@ kbd {
   .hud .team span {
     white-space: normal;
     line-height: 1.1;
+  }
+  .hud ul:has(li:nth-child(4)) li {
+    gap: 3px;
+    padding-inline: 5px;
+  }
+  .hud ul:has(li:nth-child(4)) li span {
+    font-size: 12px;
   }
   [data-many='true'] .hud ul {
     display: grid;
@@ -1000,6 +1098,12 @@ kbd {
   .stats .gap {
     display: none;
   }
+  .watching {
+    grid-column: 1 / -1;
+    padding: 4px;
+    font-size: 13px;
+    text-align: center;
+  }
   .tool {
     min-width: 38px;
     min-height: 38px;
@@ -1018,6 +1122,12 @@ kbd {
   }
 }
 @media (orientation: landscape) and (max-height: 500px) {
+  .result {
+    gap: 6px;
+  }
+  .heroes .soldier {
+    zoom: 0.55;
+  }
   /* celular acostado: los modos se ven sin tener que bajar tanto */
   .home {
     padding-top: 12px;

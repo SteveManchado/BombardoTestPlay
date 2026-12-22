@@ -12,6 +12,7 @@
     "smoke": "node scripts/smoke.mjs",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "build": "npm run build -w @bb/web",
+    "results-key": "node scripts/results-key.mjs",
     "deploy": "npm run deploy -w @bb/server"
   },
   "devDependencies": {

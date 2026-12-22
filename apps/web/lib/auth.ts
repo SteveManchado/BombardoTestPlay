@@ -4,10 +4,12 @@ import { useSyncExternalStore } from 'react';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
 import { COLOR_COUNT, NAME_MAX } from '@bb/engine';
 import { SUPABASE_KEY, SUPABASE_URL } from './config';
-import { STATS, cleanStats, getSaved, onSaved, replaceSaved, resetSaved, type Profile, type Saved, type Stats } from './profile';
+import { cleanStats, getSaved, onSaved, replaceSaved, resetSaved, type Profile, type Saved } from './profile';
 
 // Cuenta V3D1: el registro (Supabase Auth) es el mismo para todos los juegos y cada juego guarda su
-// perfil en su propia tabla. La de aquí es `bombardo_profiles` (nombre, color y marcador), y las reglas de supabase/schema.sql hacen que cada persona solo pueda ver y tocar su fila.
+// perfil en su propia tabla. La de aquí es `bombardo_profiles` (nombre, color y marcador). Cada
+// persona solo ve su fila y cambia su nombre y su color: el marcador lo escribe el servidor de las
+// partidas (ver supabase/schema.sql).
 
 export const authEnabled = !!(SUPABASE_URL && SUPABASE_KEY);
 
@@ -49,27 +51,42 @@ async function push() {
   clearTimeout(timer);
   timer = undefined;
   if (!synced) return;
-  const { name, color, stats } = getSaved();
-  const row = { id: synced, username: name.trim().slice(0, NAME_MAX) || null, color, stats, updated_at: new Date().toISOString() };
+  const { name, color } = getSaved();
+  const row = { id: synced, username: name.trim().slice(0, NAME_MAX) || null, color, updated_at: new Date().toISOString() };
   const { error } = await (await supa()).from(TABLE).upsert(row);
   set({ error: error?.message ?? null });
 }
 
 /**
- * Une lo de este navegador con lo de la cuenta. Lo jugado como invitado se suma una sola vez;
- * si ya era de esta cuenta, vale el número más alto (los marcadores nunca bajan).
+ * El perfil al entrar con una cuenta. El nombre y el color pueden venir de este navegador; el
+ * marcador siempre es el de la cuenta, porque lo de un invitado cualquiera podría inventarlo.
  */
 export function mergeSaved(local: Saved, remote: { username: string | null; color: number; stats: unknown } | null, user: string): Saved {
-  const theirs = cleanStats(remote?.stats);
-  const join = (k: keyof Stats) =>
-    local.account === null ? theirs[k] + local.stats[k] : local.account === user ? Math.max(theirs[k], local.stats[k]) : theirs[k];
   const stranger = local.account !== null && local.account !== user;
   return {
     name: remote?.username ?? (stranger ? '' : local.name),
     color: remote && remote.color >= 0 && remote.color < COLOR_COUNT ? remote.color : stranger ? 0 : local.color,
-    stats: Object.fromEntries(STATS.map((k) => [k, join(k)])) as Stats,
+    stats: cleanStats(remote?.stats),
     account: user,
   };
+}
+
+/** El servidor guardó una partida: se trae el marcador nuevo. */
+export async function refreshStats() {
+  if (!synced) return;
+  const user = synced;
+  const { data } = await (await supa()).from(TABLE).select('stats').eq('id', user).maybeSingle();
+  if (data && synced === user) replaceSaved({ ...getSaved(), stats: cleanStats(data.stats) });
+}
+
+/** La sesión, para que el servidor de salas compruebe quién eres (null: invitado). */
+export async function accessToken(): Promise<string | null> {
+  if (!authEnabled) return null;
+  try {
+    return (await (await supa()).auth.getSession()).data.session?.access_token ?? null;
+  } catch {
+    return null;
+  }
 }
 
 async function pull(user: User) {

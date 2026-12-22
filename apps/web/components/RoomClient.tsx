@@ -11,14 +11,16 @@ import { Arena } from './Arena';
 import { Lobby } from './Lobby';
 import { ProfileFields } from './bits';
 
-const MODE_PARAM: Record<string, Mode> = { guerra: 'war', equipos: 'teams', campana: 'coop' };
+/** Al crear una sala, la dirección lleva el modo. Los enlaces para invitar no lo llevan. */
+const MODE_PARAM: Record<string, Mode> = { batalla: 'pvp', guerra: 'war', equipos: 'teams', campana: 'coop' };
 
 /** Lee de la dirección a qué sala vas. */
 export function RoomPage() {
-  const [target, setTarget] = useState<{ code: string; mode: Mode } | null>(null);
+  const [target, setTarget] = useState<{ code: string; mode: Mode; create: boolean } | null>(null);
   useEffect(() => {
     const code = normalizeCode(location.pathname.split('/')[2] ?? '');
-    setTarget({ code, mode: MODE_PARAM[new URLSearchParams(location.search).get('modo') ?? ''] ?? 'pvp' });
+    const mode = MODE_PARAM[new URLSearchParams(location.search).get('modo') ?? ''];
+    setTarget({ code, mode: mode ?? 'pvp', create: !!mode });
   }, []);
   if (!target) return null;
   if (target.code.length !== CODE_LENGTH) {
@@ -31,7 +33,7 @@ export function RoomPage() {
   return <RoomClient {...target} />;
 }
 
-function RoomClient({ code, mode }: { code: string; mode: Mode }) {
+function RoomClient({ code, mode, create }: { code: string; mode: Mode; create: boolean }) {
   const [draft, setDraft] = useState<Profile | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
 
@@ -49,8 +51,15 @@ function RoomClient({ code, mode }: { code: string; mode: Mode }) {
     };
   }, []);
 
-  const conn = useRoom(code, profile, mode);
-  const { room, connected, denied, error } = conn;
+  const conn = useRoom(code, profile, mode, create);
+  const { room, connected, denied, error, retry } = conn;
+  const empty = !!denied?.empty;
+  // Quizá llegaste antes que quien te invitó: se vuelve a intentar solo
+  useEffect(() => {
+    if (!empty) return;
+    const id = setInterval(() => retry(), 4000);
+    return () => clearInterval(id);
+  }, [empty, retry]);
   const [toast, setToast] = useState<string | null>(null);
   useEffect(() => {
     if (!error) return;
@@ -80,11 +89,22 @@ function RoomClient({ code, mode }: { code: string; mode: Mode }) {
   }
   if (denied) {
     return (
-      <Notice title="No puedes entrar todavía">
-        <p>{denied}</p>
-        <button className="btn main" onClick={conn.retry}>
-          Intentar de nuevo
-        </button>
+      <Notice title={empty ? `No hay nadie en la sala ${code}` : 'No puedes entrar'}>
+        {empty ? (
+          <>
+            <p>Revisa que el código esté bien escrito. Si es el correcto, espera aquí: entras en cuanto llegue quien te invitó</p>
+            <button className="btn main" onClick={() => retry(true)}>
+              Abrir yo esta sala
+            </button>
+          </>
+        ) : (
+          <>
+            <p>{denied.text}</p>
+            <button className="btn main" onClick={() => retry()}>
+              Intentar de nuevo
+            </button>
+          </>
+        )}
       </Notice>
     );
   }
@@ -92,6 +112,13 @@ function RoomClient({ code, mode }: { code: string; mode: Mode }) {
     return (
       <Notice title={`Sala ${code}`}>
         <p role="status">Conectando con la sala…</p>
+      </Notice>
+    );
+  }
+  if (!room.you && room.phase === 'lobby') {
+    return (
+      <Notice title="La sala está llena">
+        <p role="status">Espera aquí: entras en cuanto quede un puesto libre</p>
       </Notice>
     );
   }

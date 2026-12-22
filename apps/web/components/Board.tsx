@@ -44,7 +44,7 @@ export function Board({
           if (ctx.canvas.width !== width || ctx.canvas.height !== height) Object.assign(ctx.canvas, { width, height });
           // En pantallas estrechas el mapa grande no cabe entero: la vista te sigue
           const hidden = ctx.canvas.clientWidth - ctx.canvas.parentElement!.clientWidth;
-          const me = scene.fighters.find((f) => f.slot === game.you);
+          const me = game.you ? scene.fighters.find((f) => f.slot === game.you) : scene.fighters[0];
           if (hidden <= 1) camera = 0;
           else if (me || camera === null) {
             const center = (((me?.x ?? 0) + TILE / 2) / (scene.field.cols * TILE)) * ctx.canvas.clientWidth;

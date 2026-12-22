@@ -5,8 +5,8 @@ export interface Profile {
   color: number;
 }
 
-export const STATS = ['battles', 'wins', 'points', 'campaigns', 'cleared'] as const;
-/** Partidas jugadas y ganadas, puntos conseguidos y campañas jugadas y superadas. */
+export const STATS = ['battles', 'wins', 'points', 'campaigns', 'cleared', 'level'] as const;
+/** Partidas jugadas y ganadas, puntos conseguidos, campañas jugadas y superadas, y nivel más alto. */
 export type Stats = Record<(typeof STATS)[number], number>;
 
 /** Todo lo que se recuerda de ti en este navegador. */
@@ -66,9 +66,12 @@ export const onSaved = (f: (p: Saved) => void) => void savers.add(f);
 export const loadProfile = (): Profile => ({ name: getSaved().name, color: getSaved().color });
 export const saveProfile = ({ name, color }: Profile) => save({ name, color });
 
-export function addStats(gained: Partial<Stats>) {
-  const { stats } = getSaved();
-  save({ stats: Object.fromEntries(STATS.map((k) => [k, stats[k] + (gained[k] ?? 0)])) as Stats });
+/** Suma una partida de invitado. Con cuenta, el marcador lo lleva el servidor. */
+export function addStats({ level = 0, ...gained }: Partial<Stats>) {
+  const { stats, account } = getSaved();
+  if (account) return;
+  const next = Object.fromEntries(STATS.map((k) => [k, stats[k] + ((gained as Partial<Stats>)[k] ?? 0)])) as Stats;
+  save({ stats: { ...next, level: Math.max(stats.level, level) } });
 }
 
 export function useSaved(): Saved {

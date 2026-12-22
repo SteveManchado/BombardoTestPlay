@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { COOP_BOTS, MODES } from '@bb/engine';
+import { LIVES, MODES, enemiesAt } from '@bb/engine';
 import { Icon } from '@/components/bits';
 
 export const metadata: Metadata = { title: 'Cómo se juega', description: 'Controles, objetos y modos de juego de Bombardo' };
@@ -61,6 +61,7 @@ export default function Reglas() {
           </li>
         </ul>
         <p>Si te eliminan, vuelves a tu esquina sin las mejoras y protegido durante un segundo y medio</p>
+        <p>Cuando no queda ni un ladrillo, la partida sigue en otro mapa: todos vuelven a su salida sin las mejoras</p>
 
         <h2>Modos</h2>
         <h3>Batalla, de 2 a 4 jugadores</h3>
@@ -78,10 +79,15 @@ export default function Reglas() {
           Rojos contra azules, cada equipo desde su lado. Los puntos se suman y gana el primero en llegar a {MODES.teams.goal}. Cuidado: tu
           bomba también quema a los tuyos, y eso te quita un punto
         </p>
+        <h3>Muerte súbita</h3>
+        <p>
+          Si el tiempo se acaba con un empate, los empatados se lo juegan todo: nadie reaparece, los muros van cerrando el mapa y gana quien
+          quede en pie
+        </p>
         <h3>Campaña, 1 o 2 jugadores</h3>
         <p>
-          Acaben con los {COOP_BOTS} enemigos antes de que se cumplan 2 minutos. Se pierde si no queda ningún jugador en pie, y las bombas
-          de tu compañero también queman
+          Acaba con todos los enemigos antes de que se cumpla el tiempo para pasar de nivel. Empiezas con {enemiesAt(1)}, cada nivel trae más y
+          son más rápidos. Tienes {LIVES} vidas, y las bombas de tu compañero también queman
         </p>
         <ul className="loot">
           {ENEMIES.map(([name, row, text]) => (
@@ -93,6 +99,11 @@ export default function Reglas() {
             </li>
           ))}
         </ul>
+        <h2>Bots y marcador</h2>
+        <p>
+          Si faltan jugadores, el anfitrión puede sumar bots. Las partidas entre al menos dos personas suman a tu marcador; contra puros bots
+          son de práctica. Irse a media partida cuenta como derrota
+        </p>
         <Link className="btn main" href="/">
           Ir a jugar
         </Link>

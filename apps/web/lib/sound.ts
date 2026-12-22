@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-type Sound = 'bomb' | 'boom' | 'item' | 'start' | 'die' | 'win';
+type Sound = 'bomb' | 'boom' | 'item' | 'start' | 'die' | 'win' | 'lose' | 'tie' | 'wall' | 'sudden';
 
 const KEY = 'bb_muted_v1';
 let audio: AudioContext | null = null;
@@ -74,6 +74,14 @@ export function play(sound: Sound) {
       return tone('triangle', 440, 880, 0.5, 0.25);
     case 'die':
       return tone('square', 420, 60, 0.45, 0.12);
+    case 'wall':
+      return tone('triangle', 130, 45, 0.12, 0.2);
+    case 'sudden':
+      return [0, 0.22, 0.44].forEach((at) => tone('sawtooth', 330, 320, 0.16, 0.12, at));
+    case 'lose':
+      return [392, 330, 262, 196].forEach((f, i) => tone('triangle', f, f, 0.24, 0.2, i * 0.15));
+    case 'tie':
+      return [440, 440].forEach((f, i) => tone('triangle', f, f, 0.2, 0.2, i * 0.22));
     case 'win':
       [523, 659, 784, 1047].forEach((f, i) => tone('triangle', f, f, 0.22, 0.22, i * 0.12));
   }

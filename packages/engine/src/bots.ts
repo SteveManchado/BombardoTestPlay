@@ -4,7 +4,7 @@ import { pick } from './rng';
 
 /** Casillas donde hay fuego o donde lo va a haber cuando exploten las bombas puestas. */
 export function dangerCells(m: Match, extra?: { cell: number; range: number }): Set<number> {
-  const out = new Set(m.flames.map((f) => f.cell));
+  const out = new Set([...m.flames.map((f) => f.cell), ...m.falling(12)]);
   for (const b of extra ? [...m.bombs, extra] : m.bombs) {
     for (const cell of blast(m.field.grid, b.cell, b.range)) out.add(cell);
   }

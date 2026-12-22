@@ -2,12 +2,16 @@ import { describe, expect, it } from 'vitest';
 import {
   COUNTDOWN_TICKS,
   Cell,
+  FALL_TICKS,
   FUSE_TICKS,
+  LIVES,
   MODES,
   Match,
   QUEUE_MAX,
   RESPAWN_TICKS,
   SHIELD_TICKS,
+  SPEED_BASE,
+  SUDDEN_DELAY,
   TICK_RATE,
   TILE,
   THEMES,
@@ -19,6 +23,7 @@ import {
   generateField,
   isWall,
   rowOf,
+  spiral,
   type Dir,
   type MatchOptions,
 } from './index';
@@ -323,14 +328,11 @@ describe('final de la partida', () => {
     expect(m.result).toEqual({ winner: 1, reason: 'score' });
   });
 
-  it('al acabarse el tiempo gana el mejor, o hay empate', () => {
+  it('al acabarse el tiempo gana el mejor', () => {
     const a = newMatch();
     p(a, 2).score = 1;
     run(a, MODES.pvp.seconds * TICK_RATE);
     expect(a.result).toEqual({ winner: 2, reason: 'time' });
-    const b = newMatch();
-    run(b, MODES.pvp.seconds * TICK_RATE);
-    expect(b.result).toEqual({ winner: null, reason: 'time' });
   });
 
   it('si solo queda una persona, gana', () => {
@@ -348,9 +350,95 @@ describe('final de la partida', () => {
 
   it('en campaña se pierde si caen todos los jugadores a la vez', () => {
     const m = newMatch({ mode: 'coop', players: [{ slot: 1 }] });
-    m.bombs.push({ cell: START, owner: 1, range: 1, at: m.tick + 1 });
-    run(m, 1);
+    for (const f of m.fighters) if (f.bot) f.rest = Infinity;
+    for (let life = LIVES; life > 0; life--) {
+      expect(m.result).toBeNull();
+      expect(p(m)).toMatchObject({ alive: true, lives: life });
+      p(m).shieldUntil = 0;
+      m.bombs.push({ cell: START, owner: 1, range: 1, at: m.tick + 1 });
+      run(m, 1);
+      if (life > 1) run(m, RESPAWN_TICKS);
+    }
     expect(m.result).toEqual({ winner: 'bots', reason: 'wiped' });
+  });
+
+  it('cada nivel trae más enemigos, y siempre se les puede dejar atrás', () => {
+    for (const [level, count] of [[1, 2], [3, 4], [5, 6], [40, 6]]) {
+      const enemies = newMatch({ mode: 'coop', players: [{ slot: 1 }], level }, false).fighters.filter((f) => f.enemy);
+      expect(enemies).toHaveLength(count);
+      for (const f of enemies) expect(f.speed).toBeLessThan(SPEED_BASE);
+    }
+  });
+});
+
+describe('muerte súbita', () => {
+  const tie = () => {
+    const m = newMatch({ players: [{ slot: 1 }, { slot: 2 }, { slot: 3 }] });
+    p(m, 1).score = p(m, 2).score = 2;
+    run(m, MODES.pvp.seconds * TICK_RATE);
+    // aquí, siempre desde la primera esquina
+    m.sudden!.cells = spiral(15, 11);
+    return m;
+  };
+
+  it('un empate se define entre los empatados, sin reaparecer', () => {
+    const m = tie();
+    expect(m.result).toBeNull();
+    expect(m.snapshot().sd).toBe(1);
+    expect(m.fighters.map((f) => f.alive)).toEqual([true, true, false]);
+    p(m, 2).shieldUntil = 0;
+    m.bombs.push({ cell: p(m, 2).from, owner: 1, range: 1, at: m.tick + 1 });
+    run(m, 1);
+    expect(m.result).toEqual({ winner: 1, reason: 'sudden' });
+    expect(p(m, 1).score).toBe(2);
+  });
+
+  it('los muros se cierran del borde al centro y siempre terminan la partida', () => {
+    const m = tie();
+    put(m, 2, cellAt(7, 5));
+    run(m, SUDDEN_DELAY + FALL_TICKS);
+    expect(m.field.grid[START]).toBe(Cell.Wall);
+    expect(m.result).toEqual({ winner: 2, reason: 'sudden' });
+    for (const [c, r] of [[15, 11], [19, 13]]) {
+      const cells = spiral(c, r);
+      expect(new Set(cells).size).toBe(cells.length);
+      let free = 0;
+      for (let x = 0; x < c; x++) for (let y = 0; y < r; y++) if (!isWall(x, y, c, r)) free++;
+      expect(cells).toHaveLength(free);
+    }
+  });
+
+  it('quien iba hacia un hueco que se cierra se queda donde estaba', () => {
+    const m = tie();
+    put(m, 1, cellAt(3, 5));
+    put(m, 2, cellAt(2, 1));
+    Object.assign(p(m, 2), { to: START, progress: 4, speed: 0 });
+    run(m, SUDDEN_DELAY);
+    expect(p(m, 2)).toMatchObject({ alive: true, from: cellAt(2, 1), to: cellAt(2, 1), progress: 0 });
+  });
+});
+
+describe('puestos justos', () => {
+  it('se sortean las salidas, y dos jugadores salen siempre de esquinas opuestas', () => {
+    const seen = new Set<number>();
+    for (let seed = 0; seed < 40; seed++) {
+      const m = newMatch({ seed, shuffle: true });
+      const [a, b] = m.fighters.map((f) => f.spawn);
+      seen.add(a);
+      expect([a, b].sort((x, y) => x - y)).toEqual([START, cellAt(13, 9)]);
+    }
+    expect(seen.size).toBe(2);
+  });
+
+  it('un equipo conserva los puntos de quien se va', () => {
+    const m = newMatch({ mode: 'teams', players: [1, 2, 3, 4].map((i) => ({ slot: i, team: i % 2 ? 1 : 2 })) });
+    p(m, 1).score = 4;
+    p(m, 3).score = 5;
+    m.remove(3);
+    expect(m.snapshot().pts).toEqual([9, 0]);
+    p(m, 1).score = 5;
+    run(m, 1);
+    expect(m.result).toEqual({ winner: 'red', reason: 'score' });
   });
 });
 
@@ -386,9 +474,9 @@ describe('simulación con bots', () => {
         items: ['fire', 'bomb', 'speed'],
         players: (coop ? [1, 2] : [1, 2, 3, 4]).map((slot) => ({ slot, bot: !coop })),
       });
-      for (let i = 0; i < COUNTDOWN_TICKS + MODES.pvp.seconds * TICK_RATE + 5 && !m.result; i++) {
+      for (let i = 0; i < COUNTDOWN_TICKS + (MODES.pvp.seconds + 60) * TICK_RATE && !m.result; i++) {
         m.advance();
-        for (const f of m.fighters) expect(m.field.grid[f.from]).toBe(Cell.Empty);
+        for (const f of m.fighters) if (f.alive) expect(m.field.grid[f.from]).toBe(Cell.Empty);
         for (const f of m.fighters) expect(m.activeBombs(f.slot)).toBeLessThanOrEqual(Math.max(f.maxBombs, 6));
         kills += (m.flush().ev ?? []).filter((e) => e.e === 'die').length;
       }

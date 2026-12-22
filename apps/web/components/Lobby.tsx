@@ -1,11 +1,11 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { CHAT_MAX, TEAM_MAX, type ItemKind, type Mode, type RoomView, type Settings, type Team, type Theme } from '@bb/engine';
+import { CHAT_MAX, LIVES, TEAM_MAX, enemiesAt, type ItemKind, type Mode, type RoomView, type Settings, type Team, type Theme } from '@bb/engine';
 import { COLORS, TEAMS } from '@/lib/config';
 import { saveProfile, type Profile } from '@/lib/profile';
 import type { useRoom } from '@/lib/useRoom';
-import { Icon, ProfileFields, Soldier } from './bits';
+import { Icon, ProfileFields, Soldier, SureButton } from './bits';
 
 export type Conn = ReturnType<typeof useRoom>;
 
@@ -17,7 +17,7 @@ const MODES: Record<Mode, readonly [string, string]> = {
   pvp: ['Batalla', 'De 2 a 4 jugadores, a 3 puntos'],
   war: ['Guerra', 'Todos contra todos en un mapa grande: hasta 8 jugadores, a 5 puntos'],
   teams: ['Equipos', 'Rojos contra azules, hasta 4 contra 4: gana el equipo que sume 10 puntos'],
-  coop: ['Campaña', '1 o 2 jugadores contra los bots'],
+  coop: ['Campaña', '1 o 2 jugadores contra los enemigos, nivel tras nivel'],
 };
 
 export function Lobby({ conn, room }: { conn: Conn; room: RoomView }) {
@@ -30,7 +30,9 @@ export function Lobby({ conn, room }: { conn: Conn; room: RoomView }) {
   const rival: Team = me.team === 1 ? 2 : 1;
   const waiting =
     room.mode !== 'coop' && room.players.length < 2
-      ? 'Comparte el enlace: hacen falta al menos 2 jugadores'
+      ? isHost
+        ? 'Comparte el enlace o suma bots: hacen falta al menos 2 jugadores'
+        : 'Hacen falta al menos 2 jugadores'
       : teams && Math.abs(size(1) - size(2)) > 1
         ? 'Los equipos están desparejos: que alguien se cambie'
         : room.players.some((p) => p.slot !== room.host && !p.ready)
@@ -84,11 +86,19 @@ export function Lobby({ conn, room }: { conn: Conn; room: RoomView }) {
             if (!p) {
               return (
                 <li key={i} className="empty" style={style}>
-                  {team ? `Equipo ${team.name}` : 'Puesto libre'}
+                  {isHost ? (
+                    <button type="button" className="add" onClick={() => send({ t: 'bot' })}>
+                      + Bot
+                    </button>
+                  ) : team ? (
+                    `Equipo ${team.name}`
+                  ) : (
+                    'Puesto libre'
+                  )}
                 </li>
               );
             }
-            const state = !p.online ? 'Reconectando' : p.slot === room.host ? 'Anfitrión' : p.ready ? 'Listo' : 'En espera';
+            const state = p.bot ? 'Bot' : !p.online ? 'Reconectando' : p.slot === room.host ? 'Anfitrión' : p.ready ? 'Listo' : 'En espera';
             return (
               <li key={i} data-ready={p.ready || p.slot === room.host} style={style}>
                 <Soldier color={color!} cheer={p.ready} size={room.max > 4 ? 44 : 56} />
@@ -97,8 +107,18 @@ export function Lobby({ conn, room }: { conn: Conn; room: RoomView }) {
                   {p.slot === room.you && ' (tú)'}
                 </strong>
                 <span>
-                  <Icon kind={!p.online ? 'offline' : p.slot === room.host ? 'host' : p.ready ? 'ready' : 'waiting'} size={24} /> {state}
+                  <Icon kind={p.bot ? 'ready' : !p.online ? 'offline' : p.slot === room.host ? 'host' : p.ready ? 'ready' : 'waiting'} size={24} /> {state}
                 </span>
+                {isHost && p.slot !== room.you && (
+                  <SureButton
+                    className="kick"
+                    label={`Sacar a ${p.name}`}
+                    ask="¿Sacar?"
+                    onSure={() => send({ t: 'kick', slot: p.slot })}
+                  >
+                    ×
+                  </SureButton>
+                )}
               </li>
             );
           })}
@@ -111,7 +131,7 @@ export function Lobby({ conn, room }: { conn: Conn; room: RoomView }) {
           uniform={!teams}
         />
         {teams && (
-          <button className="btn" disabled={me.ready || size(rival) >= TEAM_MAX} onClick={() => send({ t: 'team', team: rival })}>
+          <button className="btn" disabled={me.ready || room.players.filter((p) => p.team === rival && !p.bot).length >= TEAM_MAX} onClick={() => send({ t: 'team', team: rival })}>
             Pasarme al equipo {TEAMS[rival].name}
           </button>
         )}
@@ -127,6 +147,11 @@ export function Lobby({ conn, room }: { conn: Conn; room: RoomView }) {
         <p className="hint" role="status">
           {waiting ?? (isHost ? 'Todo listo, empieza cuando quieras' : 'El anfitrión puede empezar')}
         </p>
+        {room.watching > 0 && (
+          <p className="hint">
+            {room.watching === 1 ? '1 persona espera' : `${room.watching} personas esperan`} un puesto libre
+          </p>
+        )}
         {room.max > 4 && (
           <p className="hint turn">
             <Icon kind="rotate" size={48} /> Acuesta el celular para ver el mapa entero
@@ -202,6 +227,11 @@ function Options(props: { room: RoomView; isHost: boolean; onMode: (m: Mode) => 
         options={(Object.keys(MODES) as Mode[]).map((m) => [m, MODES[m][0]] as const)}
       />
       <p className="hint">{MODES[room.mode][1]}</p>
+      {room.mode === 'coop' && (
+        <p>
+          <strong>Nivel {room.level}</strong>: {enemiesAt(room.level)} enemigos y {LIVES} vidas para cada jugador
+        </p>
+      )}
       <Choice
         label="Mapa"
         value={s.theme}

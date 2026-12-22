@@ -6,19 +6,12 @@ const local = (o: Partial<Saved> = {}): Saved => ({ name: 'Ana', color: 2, stats
 const remote = { username: 'Steve', color: 4, stats: { battles: 10, wins: 5 } };
 
 describe('unir el perfil de este navegador con el de la cuenta', () => {
-  it('una cuenta nueva se queda con lo que jugaste como invitado', () => {
-    expect(mergeSaved(local(), null, 'u1')).toEqual({ ...local(), account: 'u1' });
+  it('una cuenta nueva conserva tu nombre y tu color, y empieza su marcador de cero', () => {
+    expect(mergeSaved(local(), null, 'u1')).toEqual({ ...local(), stats: cleanStats(null), account: 'u1' });
   });
 
-  it('lo jugado como invitado se suma una sola vez', () => {
-    const first = mergeSaved(local(), remote, 'u1');
-    expect(first).toMatchObject({ name: 'Steve', color: 4, stats: { battles: 13, wins: 6 } });
-    const again = mergeSaved(first, { ...remote, stats: first.stats }, 'u1');
-    expect(again.stats).toEqual(first.stats);
-  });
-
-  it('si algo no alcanzó a guardarse, no se pierde', () => {
-    expect(mergeSaved(local({ account: 'u1', stats: cleanStats({ battles: 12 }) }), remote, 'u1').stats).toMatchObject({ battles: 12, wins: 5 });
+  it('manda lo guardado en la cuenta', () => {
+    expect(mergeSaved(local({ stats: cleanStats({ wins: 9999 }) }), remote, 'u1')).toMatchObject({ name: 'Steve', color: 4, stats: { battles: 10, wins: 5 } });
   });
 
   it('lo de otra persona en el mismo navegador no pasa a tu cuenta', () => {

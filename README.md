@@ -2,7 +2,7 @@
 
 **Play: [bombardo.v3d1.com](https://bombardo.v3d1.com)** · TypeScript · Cloudflare Workers + Durable Objects · Next.js · HTML5 Canvas · Supabase
 
-Drop bombs, break bricks and catch your friends in the blast. Up to 4 players per room, on phone or desktop, nothing to install
+Drop bombs, break bricks and catch your friends in the blast. Up to 8 players per room, on phone or desktop, nothing to install
 
 - **Authoritative server:** the room simulates the match at 30 ticks per second and validates every step and bomb, so nobody can cheat by editing the client. Items hidden under bricks are never sent
 - **Client-side prediction:** your player moves instantly and still ends up exactly where the server says, tested with simulated lag and jitter
@@ -26,7 +26,9 @@ Juego de bombas multijugador por salas: crea una, comparte el enlace y que gane 
 | Batalla | 2 a 4 | Primero en llegar a 3 puntos, o quien más tenga a los 2 minutos |
 | Guerra | 2 a 8 | Todos contra todos en un mapa más grande: primero en llegar a 5 puntos, o quien más tenga a los 3 minutos |
 | Equipos | 2 a 8 | Rojos contra azules, hasta 4 contra 4: gana el equipo que sume 10 puntos |
-| Campaña | 1 o 2 | Acabar con los 3 enemigos antes de 2 minutos |
+| Campaña | 1 o 2 | Acabar con todos los enemigos a tiempo para pasar de nivel, con 3 vidas |
+
+Si el tiempo acaba en empate hay muerte súbita: nadie reaparece y los muros cierran el mapa. El anfitrión puede completar la sala con bots, y quien llega a mitad de partida mira y entra en la siguiente
 
 Hay cuatro mapas (pradera, búnker, desierto y nieve) y cuatro enemigos en la campaña: mina, tanque, robot y monociclo
 
@@ -87,9 +89,13 @@ El registro es uno solo para todos los juegos de V3D1 y vive en el proyecto de S
 
 Sin configurar esto se juega como invitado y el marcador se guarda en el navegador
 
-1. **SQL Editor:** pega `supabase/schema.sql` y pulsa *Run*. Solo añade la tabla de Bombardo
+1. **SQL Editor:** pega `supabase/schema.sql` y pulsa *Run*. Solo añade lo de Bombardo
 2. **Authentication → URL Configuration:** añade `https://bombardo.v3d1.com/**` a *Redirect URLs*. *Site URL* se queda como está
 3. Copia la dirección del proyecto y la clave pública (*publishable*) en `apps/web/.env.production`, con los nombres de `.env.example`, y vuelve a publicar
+
+4. **Resultados:** `npm run results-key` crea el secreto del servidor en Cloudflare e imprime un SQL con su huella; pégalo también en *SQL Editor*
+
+El marcador lo escribe solo el servidor de las partidas, con la función `bombardo_save`: el navegador puede cambiar el nombre y el color, pero no los resultados
 
 La clave pública puede verse: los permisos de la tabla hacen que cada persona solo acceda a su perfil. La clave secreta (`service_role`) no se usa y no debe ponerse aquí
 

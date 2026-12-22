@@ -36,7 +36,7 @@ export function Home() {
       <section className="panel play" aria-label="Jugar">
         <ProfileFields value={profile} onChange={saveProfile} />
         <div className="modes">
-          <button onClick={() => go(`/sala/${newRoomCode()}`)}>
+          <button onClick={() => go(`/sala/${newRoomCode()}?modo=batalla`)}>
             <img src="/arte/modo-batalla.webp" width={768} height={576} alt="" />
             <strong>Batalla</strong>
             <small>2 a 4 jugadores</small>
@@ -44,7 +44,7 @@ export function Home() {
           <button onClick={() => go(`/sala/${newRoomCode()}?modo=campana`)}>
             <img src="/arte/modo-campana.webp" width={768} height={576} alt="" />
             <strong>Campaña</strong>
-            <small>1 o 2 contra bots</small>
+            <small>1 o 2, por niveles</small>
           </button>
           <button className="wide" onClick={() => go(`/sala/${newRoomCode()}?modo=guerra`)}>
             <img src="/arte/modo-guerra.webp" width={1024} height={256} alt="" />
@@ -91,6 +91,8 @@ export function Home() {
       <footer>
         <Link href="/cuenta">Tu perfil</Link>
         <Link href="/reglas">Cómo se juega</Link>
+        <Link href="/privacidad">Privacidad</Link>
+        <Link href="/terminos">Términos</Link>
       </footer>
     </main>
   );

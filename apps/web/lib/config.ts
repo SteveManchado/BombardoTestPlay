@@ -9,6 +9,10 @@ export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || (isProd ? 'https://b
 export const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 export const SUPABASE_KEY = process.env.NEXT_PUBLIC_SUPABASE_KEY || '';
 
+export const CONTACT_EMAIL = 'info@v3d1.com';
+/** Última revisión de la privacidad y los términos: cámbiala al editarlos. */
+export const LEGAL_UPDATED = '22 de diciembre de 2026';
+
 export function isLocalHost(host: string) {
   return /^(localhost|127\.0\.0\.1|\[::1\]|192\.168\.|10\.)/.test(host);
 }

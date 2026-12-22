@@ -7,5 +7,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   return [
     { url: `${SITE_URL}/`, priority: 1 },
     { url: `${SITE_URL}/reglas`, priority: 0.6 },
+    { url: `${SITE_URL}/privacidad`, priority: 0.2 },
+    { url: `${SITE_URL}/terminos`, priority: 0.2 },
   ];
 }
