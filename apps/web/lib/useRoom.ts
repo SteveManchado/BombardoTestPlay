@@ -100,6 +100,8 @@ export function useRoom(code: string, profile: Profile | null, mode: Mode, creat
             const seen = new Set(old.map((m) => m.id));
             return [...old, ...msg.msgs.filter((m) => !seen.has(m.id))].slice(-CHAT_KEEP);
           });
+        case 'emote':
+          return game.emote(msg.slot, msg.key, performance.now());
         case 'denied':
           inside.current = null;
           known = false;

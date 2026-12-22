@@ -15,8 +15,13 @@ export default function Privacidad() {
         <ul className="dots">
           <li>Si juegas como invitado, tu nombre, tu color, tus ajustes y tu marcador se guardan solo en tu navegador</li>
           <li>
-            Si creas una cuenta V3D1, guardamos tu correo, tu nombre de jugador, tu color, tu marcador y el resultado de cada partida (modo,
-            fecha, puntos y si ganaste). La cuenta es la misma en todos los juegos de V3D1 y funciona con Supabase
+            Si creas una cuenta V3D1, guardamos tu correo, tu nombre de jugador, tu color, tu marcador, tus monedas y cosméticos,
+            tu presentación y el resultado de cada partida (modo, fecha, puntos y si ganaste). La cuenta es la misma en todos los juegos de V3D1 y funciona con Supabase
+          </li>
+          <li>
+            Tu perfil es público: cualquiera puede ver tu nombre de jugador, tu aspecto, tu presentación, tu marcador y si ganaste o perdiste
+            tus últimas partidas. Nunca se muestra tu correo. Puedes cerrarlo en tu perfil, y entonces en el ranking solo se ven tu nombre, tu
+            aspecto y tu puesto
           </li>
           <li>
             Durante una partida, el servidor tiene en memoria los nombres y los mensajes del chat de la sala. Se borran cuando la sala se

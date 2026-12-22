@@ -8,10 +8,11 @@
   ],
   "scripts": {
     "dev": "concurrently -n server,web -c yellow,cyan \"npm run dev -w @bb/server\" \"npm run dev -w @bb/web\"",
-    "test": "vitest run",
+    "test": "node scripts/catalog.mjs --check && vitest run",
     "smoke": "node scripts/smoke.mjs",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "build": "npm run build -w @bb/web",
+    "catalog": "node scripts/catalog.mjs",
     "results-key": "node scripts/results-key.mjs",
     "deploy": "npm run deploy -w @bb/server"
   },

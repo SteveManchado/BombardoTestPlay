@@ -1,8 +1,10 @@
 """Prepara el arte del juego: recupera los píxeles reales de cada lámina, quita el fondo verde y
 genera las hojas, los iconos y las imágenes de la web
 
-Uso: python art-src/build.py   (necesita Pillow y numpy, y las láminas originales en art-src/*.jpeg)
+Uso: python art-src/build.py            todo (necesita Pillow y numpy, y las láminas en art-src/*.jpeg)
+     python art-src/build.py tienda     solo los cosméticos: convierte las láminas que ya existan
 """
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -17,8 +19,19 @@ ART = PUBLIC / "arte"
 RECRUIT = "000000 222034 595652 847e87 9badb7 cbdbfc ffffff eec39a ac3232 d95763 7a2428".split()
 
 
+# Láminas de la tienda (ver packages/engine/src/cosmetics.ts). Las que falten no se muestran en la web
+SHEETS = "bombas-2 reacciones retratos-1 retratos-2 marcos insignias".split()
+CARDS = "tarjetas-1 tarjetas-2".split()
+POSTERS = "cartel-tienda cartel-retos cartel-ranking".split()
+SKINS = [f"uniforme-{k}" for k in "pirata chef vikingo buzo samurai esqueleto robot caballero".split()]
+
+
+def find(name):
+    return next((p for e in ("jpeg", "jpg", "png", "webp") if (p := HERE / f"{name}.{e}").exists()), None)
+
+
 def load(name):
-    return Image.open(HERE / f"{name}.jpeg").convert("RGB")
+    return Image.open(find(name) or HERE / f"{name}.jpeg").convert("RGB")
 
 
 def native(img, w, h):
@@ -107,6 +120,36 @@ def war(hero, bombs, tiles):
     return card.convert("RGB").resize((1024, 256), Image.NEAREST)
 
 
+def shop():
+    """Convierte las láminas de cosméticos que haya y anota cuáles están listas."""
+    ART.mkdir(parents=True, exist_ok=True)
+    ready = [n for n in SHEETS + CARDS + POSTERS + SKINS if find(n)]
+    for name in ready:
+        img = load(name)
+        if name not in POSTERS and abs(img.width - img.height) > img.width * 0.02:
+            sys.exit(f"{name} mide {img.width}x{img.height}: la lámina tiene que ser cuadrada")
+        if name in SKINS:
+            a = native(img, 128, 128)
+            green = is_green(a)
+            # el amarillo no lo pinta el juego: queda igual para todos
+            a = nearest(a, RECRUIT + ["fbf236"])
+            a[green] = (0, 255, 0)
+            save(keyed(a), ART / f"{name}.png")
+        elif name in SHEETS:
+            save(keyed(native(img, 256, 256)), ART / f"{name}.png")
+        elif name in CARDS:
+            Image.fromarray(native(img, 256, 256).astype(np.uint8)).resize((1024, 1024), Image.NEAREST).save(ART / f"{name}.webp", quality=84, method=6)
+        else:
+            h = round(480 * img.height / img.width)
+            Image.fromarray(native(img, 480, h).astype(np.uint8)).resize((1440, h * 3), Image.NEAREST).save(ART / f"{name}.webp", quality=84, method=6)
+    manifest = WEB / "lib" / "art.ts"
+    head = manifest.read_text(encoding="utf8").splitlines()[0]
+    names = ", ".join(f"'{n}'" for n in ready)
+    manifest.write_text(f"{head}\nexport const ART: readonly string[] = [{names}];\n", encoding="utf8", newline="\n")
+    missing = [n for n in SHEETS + CARDS + POSTERS + SKINS if n not in ready]
+    print(f"Listas: {len(ready)}. Faltan: {', '.join(missing) or 'ninguna'}")
+
+
 def main():
     ART.mkdir(parents=True, exist_ok=True)
     hero = native(load("personaje"), 128, 128)
@@ -139,4 +182,6 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if "tienda" not in sys.argv:
+        main()
+    shop()

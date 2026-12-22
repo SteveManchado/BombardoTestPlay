@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { getItem, type Item, type Metric, type Outfit } from '@bb/engine';
 
 export interface Profile {
   name: string;
@@ -9,11 +10,28 @@ export const STATS = ['battles', 'wins', 'points', 'campaigns', 'cleared', 'leve
 /** Partidas jugadas y ganadas, puntos conseguidos, campañas jugadas y superadas, y nivel más alto. */
 export type Stats = Record<(typeof STATS)[number], number>;
 
+/** Lo de la cuenta: monedas, cosméticos y retos. Solo lo cambia Supabase; aquí hay una copia para mostrarlo. */
+export interface Wallet {
+  coins: number;
+  owned: string[];
+  equipped: Outfit;
+  claimed: string[];
+  bio: string;
+  open: boolean;
+  checkinOn: string | null;
+  checkinDays: number;
+  streak: number;
+  streakBest: number;
+  streakOn: string | null;
+}
+
 /** Todo lo que se recuerda de ti en este navegador. */
 export interface Saved extends Profile {
   stats: Stats;
   /** Cuenta a la que pertenece (null: invitado). */
   account: string | null;
+  /** null: invitado. */
+  wallet: Wallet | null;
 }
 
 const KEY = 'bb_profile_v1';
@@ -24,7 +42,7 @@ export function cleanStats(raw: unknown): Stats {
   return Object.fromEntries(STATS.map((k) => [k, Number.isSafeInteger(s[k]) && s[k]! > 0 ? s[k]! : 0])) as Stats;
 }
 
-const GUEST: Saved = { name: '', color: 0, stats: cleanStats(null), account: null };
+const GUEST: Saved = { name: '', color: 0, stats: cleanStats(null), account: null, wallet: null };
 let saved: Saved | null = null;
 const views = new Set<() => void>();
 const savers = new Set<(p: Saved) => void>();
@@ -38,6 +56,8 @@ export function getSaved(): Saved {
       color: Number.isInteger(p.color) ? p.color! : 0,
       stats: cleanStats(p.stats),
       account: typeof p.account === 'string' ? p.account : null,
+      // se vuelve a traer al entrar: mientras, no se enseña nada viejo
+      wallet: null,
     };
   } catch {
     saved = GUEST;
@@ -72,6 +92,40 @@ export function addStats({ level = 0, ...gained }: Partial<Stats>) {
   if (account) return;
   const next = Object.fromEntries(STATS.map((k) => [k, stats[k] + ((gained as Partial<Stats>)[k] ?? 0)])) as Stats;
   save({ stats: { ...next, level: Math.max(stats.level, level) } });
+}
+
+/** El día de los registros y las rachas, igual que en Supabase. */
+export const today = (daysAgo = 0) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(Date.now() - daysAgo * 86_400_000);
+
+export const owns = (w: Wallet | null, item: Item) => item.price === 0 || !!w?.owned.includes(item.id);
+
+/** Cuánto llevas en cada cosa que piden los retos. */
+export function progressOf({ stats, wallet }: Saved, metric: Metric): number {
+  if (metric === 'days') return wallet?.checkinDays ?? 0;
+  if (metric === 'streak') return wallet?.streakBest ?? 0;
+  if (metric === 'owned') return wallet?.owned.length ?? 0;
+  return stats[metric];
+}
+
+/** La fila de la cuenta, tal como la entrega Supabase. */
+export function toWallet(row: Record<string, unknown> | null | undefined): Wallet | null {
+  if (typeof row?.coins !== 'number') return null;
+  const list = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
+  const num = (v: unknown) => (typeof v === 'number' ? v : 0);
+  const day = (v: unknown) => (typeof v === 'string' ? v : null);
+  return {
+    coins: row.coins,
+    owned: list(row.owned).filter((id) => getItem(id)),
+    equipped: (row.equipped ?? {}) as Outfit,
+    claimed: list(row.claimed),
+    bio: typeof row.bio === 'string' ? row.bio : '',
+    open: row.open !== false,
+    checkinOn: day(row.checkin_on),
+    checkinDays: num(row.checkin_days),
+    streak: num(row.streak),
+    streakBest: num(row.streak_best),
+    streakOn: day(row.streak_on),
+  };
 }
 
 export function useSaved(): Saved {

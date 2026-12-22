@@ -2,9 +2,9 @@
 
 import { useSyncExternalStore } from 'react';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
-import { COLOR_COUNT, NAME_MAX } from '@bb/engine';
+import { COLOR_COUNT, NAME_MAX, type Mode, type Outfit } from '@bb/engine';
 import { SUPABASE_KEY, SUPABASE_URL } from './config';
-import { cleanStats, getSaved, onSaved, replaceSaved, resetSaved, type Profile, type Saved } from './profile';
+import { cleanStats, getSaved, onSaved, replaceSaved, resetSaved, toWallet, type Profile, type Saved } from './profile';
 
 // Cuenta V3D1: el registro (Supabase Auth) es el mismo para todos los juegos y cada juego guarda su
 // perfil en su propia tabla. La de aquí es `bombardo_profiles` (nombre, color y marcador). Cada
@@ -61,13 +61,20 @@ async function push() {
  * El perfil al entrar con una cuenta. El nombre y el color pueden venir de este navegador; el
  * marcador siempre es el de la cuenta, porque lo de un invitado cualquiera podría inventarlo.
  */
-export function mergeSaved(local: Saved, remote: { username: string | null; color: number; stats: unknown } | null, user: string): Saved {
+interface Row extends Record<string, unknown> {
+  username: string | null;
+  color: number;
+  stats: unknown;
+}
+
+export function mergeSaved(local: Saved, remote: Row | null, user: string): Saved {
   const stranger = local.account !== null && local.account !== user;
   return {
     name: remote?.username ?? (stranger ? '' : local.name),
     color: remote && remote.color >= 0 && remote.color < COLOR_COUNT ? remote.color : stranger ? 0 : local.color,
     stats: cleanStats(remote?.stats),
     account: user,
+    wallet: toWallet(remote),
   };
 }
 
@@ -75,8 +82,79 @@ export function mergeSaved(local: Saved, remote: { username: string | null; colo
 export async function refreshStats() {
   if (!synced) return;
   const user = synced;
-  const { data } = await (await supa()).from(TABLE).select('stats').eq('id', user).maybeSingle();
-  if (data && synced === user) replaceSaved({ ...getSaved(), stats: cleanStats(data.stats) });
+  const { data } = await (await supa()).from(TABLE).select('*').eq('id', user).maybeSingle();
+  if (data && synced === user) replaceSaved({ ...getSaved(), stats: cleanStats(data.stats), wallet: toWallet(data) });
+}
+
+/** Comprar, ponerse algo o cobrar: lo decide Supabase y devuelve la cuenta al día. Da el error en palabras, o null. */
+async function act(fn: string, args?: Record<string, string>): Promise<string | null> {
+  if (!synced) return 'Entra con tu cuenta V3D1';
+  const user = synced;
+  try {
+    const { data, error } = await (await supa()).rpc(fn, args);
+    if (error) return error.code === 'P0001' ? error.message : 'No se pudo completar, inténtalo de nuevo';
+    if (synced === user) replaceSaved({ ...getSaved(), wallet: toWallet(data as Record<string, unknown>) });
+    return null;
+  } catch {
+    return 'No hay conexión con las cuentas, inténtalo de nuevo';
+  }
+}
+export const buy = (item: string) => act('bombardo_buy', { item });
+export const equip = (item: string) => act('bombardo_equip', { item });
+export const claim = (goal: string) => act('bombardo_claim', { goal_id: goal });
+export const checkIn = () => act('bombardo_checkin');
+
+/** Tu presentación y si los demás pueden ver tu perfil. */
+export async function saveCard(patch: { bio?: string; open?: boolean }): Promise<string | null> {
+  const { wallet } = getSaved();
+  if (!synced || !wallet) return 'Entra con tu cuenta V3D1';
+  const row = { ...patch, ...(patch.bio !== undefined && { bio: patch.bio.trim() || null }) };
+  const { error } = await (await supa()).from(TABLE).update(row).eq('id', synced);
+  if (error) return 'No se pudo guardar, inténtalo de nuevo';
+  replaceSaved({ ...getSaved(), wallet: { ...wallet, ...patch } });
+  return null;
+}
+
+// ----- lo que se ve de los demás -----
+
+export interface RankRow {
+  place: number;
+  uid: string | null;
+  username: string;
+  tag: string;
+  color: number;
+  equipped: Outfit;
+  value: number;
+  me: boolean;
+}
+export interface PlayerRow {
+  id: string;
+  username: string;
+  tag: string;
+  color: number;
+  equipped: Outfit;
+  stats: unknown;
+  bio: string | null;
+  since: string;
+  streak_best: number;
+  owned: number;
+  claimed: number;
+  recent: { mode: Mode; won: boolean; points: number; level: number }[] | null;
+  open: boolean;
+  me: boolean;
+}
+
+export async function fetchRanking(period: 'week' | 'all', metric: string): Promise<RankRow[]> {
+  const { data, error } = await (await supa()).rpc('bombardo_ranking', { period, metric });
+  if (error) throw error;
+  return data as RankRow[];
+}
+
+/** La ficha de alguien (null: no existe o la tiene cerrada). */
+export async function fetchPlayer(uid: string): Promise<PlayerRow | null> {
+  const { data, error } = await (await supa()).rpc('bombardo_player', { uid });
+  if (error) throw error;
+  return (data as PlayerRow[])[0] ?? null;
 }
 
 /** La sesión, para que el servidor de salas compruebe quién eres (null: invitado). */
@@ -90,7 +168,7 @@ export async function accessToken(): Promise<string | null> {
 }
 
 async function pull(user: User) {
-  const { data, error } = await (await supa()).from(TABLE).select('username,color,stats').eq('id', user.id).maybeSingle();
+  const { data, error } = await (await supa()).from(TABLE).select('*').eq('id', user.id).maybeSingle();
   if (state.user?.id !== user.id) return;
   if (error) return set({ error: error.message });
   const local = getSaved();
@@ -104,6 +182,8 @@ async function pull(user: User) {
   synced = user.id;
   replaceSaved(merged);
   await push();
+  // recién creada, la fila ya tiene sus monedas
+  if (!data) await refreshStats();
 }
 
 /** El nombre con el que se registró en V3D1, para proponerlo. */
@@ -120,6 +200,7 @@ export async function finishSetup(profile: Profile) {
   replaceSaved({ ...mergeSaved(getSaved(), null, user.id), ...profile });
   set({ setup: false });
   await push();
+  await refreshStats();
 }
 
 let started = false;

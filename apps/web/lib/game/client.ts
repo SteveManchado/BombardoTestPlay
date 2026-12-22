@@ -23,6 +23,8 @@ const KEEP_SNAPS = 30;
 const PENDING_BOMB_MS = 600;
 const DEATH_MS = 1300;
 const PUFF_MS = 900;
+const EMOTE_MS = 2200;
+const SPARKS = ['#fbf236', '#df7126', '#d95763'];
 
 export interface SceneFighter {
   slot: number;
@@ -62,13 +64,15 @@ export interface Scene {
   field: FieldSnap;
   cells: readonly number[];
   /** `left`: ticks que le quedan a la mecha. */
-  bombs: { cell: number; left: number }[];
+  bombs: { cell: number; left: number; owner: number }[];
   /** `left`: de 1 (recién encendida) a 0. */
-  flames: { cell: number; shape: number; left: number }[];
+  flames: { cell: number; shape: number; left: number; owner: number }[];
   puffs: Puff[];
   fighters: SceneFighter[];
   deaths: Death[];
   particles: Particle[];
+  /** Reacciones sobre la cabeza de cada quien. `t`: de 0 a 1. */
+  emotes: { key: string; x: number; y: number; t: number }[];
 }
 export type Fx = 'bomb' | 'boom' | 'item' | 'die' | 'me-die' | 'start' | 'wall' | 'sudden';
 
@@ -93,6 +97,9 @@ export class GameClient {
   private deaths: { slot: number; enemy?: EnemyKind; x: number; y: number; at: number; mine: boolean }[] = [];
   private puffs: { cell: number; kind: Puff['kind']; at: number }[] = [];
   private particles: Particle[] = [];
+  private emotes = new Map<number, { key: string; at: number }>();
+  /** Colores de las chispas de cada jugador (los de siempre si no se dice otra cosa). */
+  sparks: (owner: number) => readonly string[] | undefined = () => undefined;
   /** Tu posición adelantada. Sin `synced` se muestra la del servidor hasta volver a coincidir. */
   private local = { from: 0, to: 0, progress: 0, dir: 'down' as Dir, epoch: -1, synced: false };
 
@@ -113,11 +120,16 @@ export class GameClient {
     this.deaths = [];
     this.puffs = [];
     this.particles = [];
+    this.emotes.clear();
     this.local.epoch = -1;
     this.local.synced = false;
   }
 
   // ----- lo que llega del servidor -----
+
+  emote(slot: number, key: string, now: number) {
+    this.emotes.set(slot, { key, at: now });
+  }
 
   receive(s: TickSnap, now: number) {
     if (this.latest && s.n < this.latest.n) this.reset();
@@ -160,9 +172,9 @@ export class GameClient {
       });
       const fresh = next.flames.filter(([c, end]) => !burning.has(`${c}/${end}`));
       if (fresh.length) this.onFx('boom');
-      for (const [cell, , shape] of fresh) {
+      for (const [cell, , shape, owner] of fresh) {
         const brick = this.cells[cell] === Cell.Brick;
-        this.burst(cell, brick);
+        this.burst(cell, brick, this.sparks(owner));
         if (brick || shape === 0) this.puffs.push({ cell, kind: brick ? 'brick' : 'smoke', at: now });
       }
     }
@@ -171,8 +183,8 @@ export class GameClient {
     this.pending = this.pending.filter((p) => !placed.has(p.cell));
   }
 
-  private burst(cell: number, brick: boolean) {
-    const colors = brick ? ['#696a6a', '#9badb7', '#595652'] : ['#fbf236', '#df7126', '#d95763'];
+  private burst(cell: number, brick: boolean, fire: readonly string[] = SPARKS) {
+    const colors = brick ? ['#696a6a', '#9badb7', '#595652'] : fire;
     for (let i = 0; i < 6; i++) {
       this.particles.push({
         x: colOf(cell) * TILE + TILE / 2,
@@ -297,18 +309,24 @@ export class GameClient {
     });
 
     const serverTick = (now - this.offset) / TICK_MS;
+    const fighters = this.fighters(serverTick - DELAY_TICKS);
+    for (const [slot, e] of this.emotes) if (now - e.at > EMOTE_MS) this.emotes.delete(slot);
     return {
       field,
       cells: this.cells,
       bombs: [
-        ...field.bombs.map(([cell, , at]) => ({ cell, left: at - serverTick })),
-        ...this.pending.map((p) => ({ cell: p.cell, left: FUSE_TICKS })),
+        ...field.bombs.map(([cell, owner, at]) => ({ cell, owner, left: at - serverTick })),
+        ...this.pending.map((p) => ({ cell: p.cell, owner: this.you, left: FUSE_TICKS })),
       ],
-      flames: field.flames.filter(([, end]) => end > serverTick).map(([cell, end, shape]) => ({ cell, shape, left: (end - serverTick) / FLAME_TICKS })),
+      flames: field.flames.filter(([, end]) => end > serverTick).map(([cell, end, shape, owner]) => ({ cell, shape, owner, left: (end - serverTick) / FLAME_TICKS })),
       puffs: this.puffs.map((p) => ({ cell: p.cell, kind: p.kind, t: (now - p.at) / PUFF_MS })),
-      fighters: this.fighters(serverTick - DELAY_TICKS),
+      fighters,
       deaths: this.deaths.map((d) => ({ slot: d.slot, enemy: d.enemy, x: d.x, y: d.y, t: (now - d.at) / DEATH_MS, mine: d.mine })),
       particles: this.particles,
+      emotes: fighters.flatMap((f) => {
+        const e = this.emotes.get(f.slot);
+        return e ? [{ key: e.key, x: f.x, y: f.y, t: (now - e.at) / EMOTE_MS }] : [];
+      }),
     };
   }
 

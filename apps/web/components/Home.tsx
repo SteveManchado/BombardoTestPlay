@@ -7,6 +7,7 @@ import { CODE_LENGTH, newRoomCode, normalizeCode } from '@/lib/config';
 import { saveProfile, useSaved } from '@/lib/profile';
 import { ProfileFields } from './bits';
 import { Demo } from './Demo';
+import { Hub } from './Nav';
 
 export function Home() {
   const profile = useSaved();
@@ -27,6 +28,7 @@ export function Home() {
           <img className="logo" src="/arte/logo.webp" width={960} height={235} alt="Bombardo" />
         </h1>
         <p>Guerra de bombas para 2 a 8 amigos, en el navegador y sin instalar nada</p>
+        <Hub />
       </header>
 
       <div className="stage demo">
@@ -77,7 +79,7 @@ export function Home() {
         </form>
         {authEnabled && ready && !user && (
           <p className="hint">
-            <Link href="/cuenta">Crea tu cuenta V3D1</Link> para guardar tus victorias, o{' '}
+            <Link href="/cuenta">Crea tu cuenta V3D1</Link> para ganar monedas y salir en el ranking, o{' '}
             <Link href="/cuenta?modo=entrar">inicia sesión</Link>
           </p>
         )}
@@ -89,7 +91,6 @@ export function Home() {
       </section>
 
       <footer>
-        <Link href="/cuenta">Tu perfil</Link>
         <Link href="/reglas">Cómo se juega</Link>
         <Link href="/privacidad">Privacidad</Link>
         <Link href="/terminos">Términos</Link>

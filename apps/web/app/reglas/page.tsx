@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { LIVES, MODES, enemiesAt } from '@bb/engine';
+import { COINS, LIVES, MODES, enemiesAt } from '@bb/engine';
 import { Icon } from '@/components/bits';
 
 export const metadata: Metadata = { title: 'Cómo se juega', description: 'Controles, objetos y modos de juego de Bombardo' };
@@ -32,6 +32,10 @@ export default function Reglas() {
             <kbd>Espacio</kbd>
           </dt>
           <dd>Poner una bomba</dd>
+          <dt>
+            <kbd>1</kbd> a <kbd>9</kbd>
+          </dt>
+          <dd>Reaccionar. En el celular, con el botón del globo</dd>
           <dt>Celular y tableta</dt>
           <dd>
             Desliza el pulgar en la mitad izquierda para moverte: la palanca aparece donde lo pongas. Toca la mitad derecha para poner una
@@ -103,6 +107,12 @@ export default function Reglas() {
         <p>
           Si faltan jugadores, el anfitrión puede sumar bots. Las partidas entre al menos dos personas suman a tu marcador; contra puros bots
           son de práctica. Irse a media partida cuenta como derrota
+        </p>
+        <h2>Monedas y retos</h2>
+        <p>
+          Con tu cuenta V3D1, cada partida contra otras personas y cada nivel superado de la campaña te dan monedas, hasta {COINS.dayCap} al día. También las
+          ganas con la paga diaria y los <Link href="/retos">retos</Link>. Sirven para cambiar tu aspecto en la{' '}
+          <Link href="/tienda">tienda</Link>: ningún objeto da ventaja
         </p>
         <Link className="btn main" href="/">
           Ir a jugar

@@ -1,3 +1,4 @@
+import type { Look } from './cosmetics';
 import type { Dir, ItemKind } from './field';
 import type { MatchResult } from './match';
 
@@ -25,6 +26,10 @@ export interface PlayerView {
   online: boolean;
   team: Team;
   bot: boolean;
+  /** Sus cosméticos (sin cuenta, los de siempre). */
+  look: Look;
+  /** Su cuenta, solo si tiene el perfil público: sirve para abrir su ficha. */
+  uid?: string;
 }
 
 export interface RoomView {
@@ -92,7 +97,7 @@ export interface FieldSnap {
   items: [cell: number, kind: ItemKind][];
   bombs: [cell: number, owner: number, at: number][];
   /** `shape`: qué trozo de la explosión es (ver FlameCell) */
-  flames: [cell: number, end: number, shape: number][];
+  flames: [cell: number, end: number, shape: number, owner: number][];
   /** Muerte súbita: las próximas casillas donde cae un muro. */
   warn?: number[];
 }
@@ -135,12 +140,15 @@ export type ClientMsg =
   | { t: 'step'; e: number; d: Dir }
   | { t: 'bomb'; e: number; c: number }
   | { t: 'chat'; text: string }
+  /** Reacción: la clave de un objeto `emote`. */
+  | { t: 'emote'; key: string }
   | { t: 'leave' };
 
 export type ServerMsg =
   | { t: 'room'; room: RoomView }
   | { t: 'tick'; s: TickSnap }
   | { t: 'chat'; msgs: ChatMsg[] }
+  | { t: 'emote'; slot: number; key: string }
   /** No pudiste entrar, o te sacaron. `empty`: no hay nadie en esa sala. */
   | { t: 'denied'; text: string; empty?: boolean }
   /** Tu resultado ya está en tu cuenta. */

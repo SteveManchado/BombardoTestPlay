@@ -7,6 +7,7 @@ import {
   authEnabled,
   finishSetup,
   googleEnabled,
+  saveCard,
   sendReset,
   signIn,
   signInWithGoogle,
@@ -15,20 +16,31 @@ import {
   updatePassword,
   useAuth,
 } from '@/lib/auth';
-import { saveProfile, useSaved } from '@/lib/profile';
-import { Icon, ProfileFields, Soldier } from './bits';
+import { saveProfile, useSaved, type Wallet } from '@/lib/profile';
+import { Icon, ProfileFields } from './bits';
+import { PlayerCard, Soldier } from './Look';
+import { Nav, useLoadingAccount } from './Nav';
+import { ShareProfile, usePlayer } from './Player';
 
 type Note = { text: string; good?: boolean } | null;
 
 export function Account() {
   const me = useSaved();
   const { setup } = useAuth();
+  const loading = useLoadingAccount();
   const s = me.stats;
   return (
-    <main className="page">
+    <main className="hall narrow">
+      <Nav />
       <div className="account">
         {setup && <Setup />}
-        {!setup && (
+        {!setup && me.wallet && <Mine wallet={me.wallet} />}
+        {loading && (
+          <p className="panel" role="status">
+            Cargando tu cuenta…
+          </p>
+        )}
+        {!setup && !me.wallet && !loading && (
           <section className="panel" aria-label="Tu perfil">
             <header className="who">
               <Soldier color={me.color} cheer size={96} />
@@ -50,6 +62,62 @@ export function Account() {
         </Link>
       </div>
     </main>
+  );
+}
+
+/** Tu ficha tal como la ven los demás, y lo que puedes cambiar de ella. */
+function Mine({ wallet }: { wallet: Wallet }) {
+  const me = useSaved();
+  const player = usePlayer(me.account);
+  const [bio, setBio] = useState(wallet.bio);
+  const [error, setError] = useState<string | null>(null);
+  const save = async (patch: Parameters<typeof saveCard>[0]) => setError(await saveCard(patch));
+  return (
+    <>
+      {player && (
+        <PlayerCard
+          player={{ ...player, username: me.name.trim() || 'Jugador', color: me.color, equipped: wallet.equipped, stats: me.stats, bio: wallet.bio }}
+        >
+          <div className="actions">
+            <Link className="btn main" href="/tienda">
+              Cambiar mi aspecto
+            </Link>
+            {wallet.open && <ShareProfile id={player.id} />}
+          </div>
+        </PlayerCard>
+      )}
+      <section className="panel" aria-label="Editar tu perfil">
+        <h2>Editar perfil</h2>
+        <ProfileFields value={me} onChange={saveProfile} />
+        <form
+          className="join"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save({ bio });
+          }}
+        >
+          <label className="field">
+            Preséntate
+            <input value={bio} maxLength={120} placeholder="Una frase que verán los demás" onChange={(e) => setBio(e.target.value)} />
+          </label>
+          <button className="btn" disabled={bio.trim() === wallet.bio}>
+            Guardar
+          </button>
+        </form>
+        <label className="check">
+          <input type="checkbox" checked={wallet.open} onChange={(e) => void save({ open: e.target.checked })} />
+          <span>
+            Perfil público
+            <small>Cualquiera puede abrir tu ficha. Si lo apagas, en el ranking solo se ven tu nombre, tu aspecto y tu puesto</small>
+          </span>
+        </label>
+        {error && (
+          <p className="note" role="alert">
+            {error}
+          </p>
+        )}
+      </section>
+    </>
   );
 }
 

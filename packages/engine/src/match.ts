@@ -532,7 +532,7 @@ export class Match {
       grid: this.field.grid.join(''),
       items: [...this.items],
       bombs: this.bombs.map((b) => [b.cell, b.owner, b.at]),
-      flames: this.flames.map((f) => [f.cell, f.end, f.shape]),
+      flames: this.flames.map((f) => [f.cell, f.end, f.shape, f.owner]),
       ...(this.sudden ? { warn: this.falling(3) } : {}),
     };
   }

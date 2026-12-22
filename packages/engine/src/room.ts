@@ -1,4 +1,5 @@
 import { COLOR_COUNT, HOST_IDLE_SECONDS, MIN_MATCH_TICKS, MODES, NAME_MAX, OVER_SECONDS, TEAM_MAX, WATCHERS_MAX } from './constants';
+import { canEmote, type Look } from './cosmetics';
 import { ITEM_KINDS } from './field';
 import { Match, type MatchResult } from './match';
 import { THEMES, type Mode, type Phase, type RoomView, type Settings, type Team } from './protocol';
@@ -22,6 +23,9 @@ export interface Member {
   bot: boolean;
   /** Su cuenta V3D1, ya comprobada por el servidor (null: invitado). */
   account: string | null;
+  look: Look;
+  /** Su perfil es público. */
+  open: boolean;
 }
 
 /** Mira la partida, o espera un puesto. */
@@ -29,7 +33,10 @@ interface Watcher {
   name: unknown;
   color: unknown;
   account: string | null;
+  look: Look;
+  open: boolean;
 }
+const GUEST = { account: null, look: {}, open: false };
 
 /** El resultado de una persona con cuenta, listo para guardarse. */
 export interface MatchRecord {
@@ -129,7 +136,7 @@ export class Room {
       this.mode = asMode(mode);
       this.hostId = id;
     }
-    const who = { name, color, account: null };
+    const who = { name, color, ...GUEST };
     if (this.phase === 'lobby' && this.hasSeat()) return this.seat(id, who);
     if (this.watchers.size >= WATCHERS_MAX) throw new RuleError('La sala está llena');
     this.watchers.set(id, who);
@@ -141,13 +148,13 @@ export class Room {
     return this.humans.length < this.max;
   }
 
-  private seat(id: string, { name, color, account }: Watcher, bot = false): Member {
+  private seat(id: string, { name, color, ...identity }: Watcher, bot = false): Member {
     const spare = this.members.length >= this.max && this.members.filter((m) => m.bot).at(-1);
     if (spare) this.members = this.members.filter((m) => m !== spare);
     let slot = 1;
     while (this.members.some((m) => m.slot === slot)) slot++;
     const team = this.mode === 'teams' ? this.smallTeam() : 0;
-    const m: Member = { id, slot, name: '', color: -1, team, ready: bot, online: true, goneAt: 0, bot, account };
+    const m: Member = { id, slot, name: '', color: -1, team, ready: bot, online: true, goneAt: 0, bot, ...identity };
     this.members.push(m);
     this.members.sort((a, b) => a.slot - b.slot);
     this.dress(m, name, color);
@@ -258,7 +265,7 @@ export class Room {
     this.requireLobby();
     if (this.members.length >= this.max) throw new RuleError('No quedan puestos libres');
     const name = BOT_NAMES.find((n) => !this.members.some((m) => m.name === n));
-    this.seat('', { name, color: 0, account: null }, true);
+    this.seat('', { name, color: 0, ...GUEST }, true);
   }
 
   configure(id: string, s: Partial<Settings> | undefined) {
@@ -431,10 +438,16 @@ export class Room {
     this.records.push({ account, mode: this.mode, won, points, level: won && this.mode === 'coop' ? this.level : 0 });
   }
 
-  /** El servidor comprobó de quién es esta conexión. */
-  identify(id: string, account: string) {
+  /** El servidor comprobó de quién es esta conexión y qué lleva puesto. */
+  identify(id: string, account: string, look: Look = {}, open = false) {
     const who = this.member(id) ?? this.watchers.get(id);
-    if (who) who.account = account;
+    if (who) Object.assign(who, { account, look, open });
+  }
+
+  /** Su puesto, si puede usar esa reacción ahora. */
+  emote(id: string, key: unknown): number | null {
+    const m = this.member(id);
+    return m && this.phase !== 'lobby' && canEmote(m.look, key) ? m.slot : null;
   }
 
   /** Entrega, una sola vez, los resultados que faltan por guardar. */
@@ -453,7 +466,17 @@ export class Room {
       you: this.member(id)?.slot ?? 0,
       max: this.max,
       settings: this.settings,
-      players: this.members.map(({ slot, name, color, ready, online, team, bot }) => ({ slot, name, color, ready, online, team, bot })),
+      players: this.members.map(({ slot, name, color, ready, online, team, bot, look, open, account }) => ({
+        slot,
+        name,
+        color,
+        ready,
+        online,
+        team,
+        bot,
+        look,
+        uid: open && account ? account : undefined,
+      })),
       watching: this.watchers.size,
       level: this.level,
       result: result

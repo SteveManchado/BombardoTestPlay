@@ -1,4 +1,4 @@
-import type { MatchRecord } from '@bb/engine';
+import { KINDS, getItem, type Look, type MatchRecord } from '@bb/engine';
 
 /** Lo que hace falta para hablar con las cuentas V3D1. Sin la clave, no se guarda nada. */
 export interface ResultsEnv {
@@ -25,6 +25,21 @@ export async function whoIs(env: ResultsEnv, token: string): Promise<string | nu
   if (!res.ok) return null;
   const { id } = (await res.json()) as { id?: unknown };
   return typeof id === 'string' ? id : null;
+}
+
+/** Lo que lleva puesto una cuenta. Sale de Supabase, no de su navegador: nadie se viste con lo que no tiene. */
+export async function lookOf(env: ResultsEnv, account: string): Promise<{ look: Look; open: boolean }> {
+  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/bombardo_look`, {
+    method: 'POST',
+    headers: headers(env),
+    body: JSON.stringify({ uid: account }),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (!res.ok) throw new Error(`bombardo_look ${res.status}`);
+  const row = (await res.json()) as { open?: boolean; equipped?: Record<string, unknown>; emotes?: unknown[] } | null;
+  const worn = KINDS.filter((k) => k !== 'emote' && getItem(`${k}:${row?.equipped?.[k]}`)).map((k) => [k, row!.equipped![k]]);
+  const emotes = (row?.emotes ?? []).filter((e): e is string => !!getItem(`emote:${e}`));
+  return { look: { ...Object.fromEntries(worn), emotes }, open: row?.open === true };
 }
 
 /** Guarda los resultados. Repetirlo es seguro: cada persona cuenta una vez por partida. */

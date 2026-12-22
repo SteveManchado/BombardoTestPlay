@@ -1,12 +1,17 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { MODES, OVER_SECONDS, TICK_RATE, type Dir, type FighterSnap, type RoomView, type Team } from '@bb/engine';
+import { ITEMS, MODES, OVER_SECONDS, TICK_RATE, TILE, canEmote, type Dir, type FighterSnap, type Look, type RoomView, type Team } from '@bb/engine';
+import { authEnabled } from '@/lib/auth';
 import { COLORS, TEAMS } from '@/lib/config';
 import type { GameClient } from '@/lib/game/client';
 import { REACH, aim } from '@/lib/game/stick';
+import { isReady } from '@/lib/looks';
+import { useSaved } from '@/lib/profile';
 import { buzz, toggleMuted, useMuted } from '@/lib/sound';
-import { Icon, Soldier, SureButton } from './bits';
+import { Icon, SureButton } from './bits';
+import { ItemArt, Soldier } from './Look';
+import { Coins } from './Nav';
 import { Board } from './Board';
 import type { Conn } from './Lobby';
 
@@ -42,6 +47,16 @@ export function Arena({ conn, room }: { conn: Conn; room: RoomView }) {
   const watching = !room.you;
   const coop = room.mode === 'coop';
 
+  const look = room.players.find((p) => p.slot === room.you)?.look;
+  const emotes = ITEMS.filter((i) => i.kind === 'emote' && isReady(i) && canEmote(look, i.key));
+  const [talking, setTalking] = useState<false | 'top' | 'bottom'>(false);
+  const say = (key: string) => {
+    send({ t: 'emote', key });
+    setTalking(false);
+  };
+  const quick = useRef(say);
+  quick.current = (n) => emotes[Number(n) - 1] && say(emotes[Number(n) - 1].key);
+
   // El marcador solo se vuelve a pintar cuando cambia algo que muestra
   const onFrame = useCallback(() => {
     const s = game.latest;
@@ -67,6 +82,7 @@ export function Arena({ conn, room }: { conn: Conn; room: RoomView }) {
     if (!playing || watching) return;
     const down = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!e.repeat && /^Digit[1-9]$/.test(e.code)) return quick.current(e.code.slice(5));
       const dir = KEYS[e.code];
       if (!dir && e.code !== 'Space') return;
       e.preventDefault();
@@ -88,9 +104,10 @@ export function Arena({ conn, room }: { conn: Conn; room: RoomView }) {
   }, [game, playing, watching]);
 
   // Los equipos no cambian en plena partida: quien se fue sigue con su color mientras se vea
-  const known = useRef(new Map<number, number>());
-  for (const p of room.players) known.current.set(p.slot, uniform(p));
-  const colorOf = (slot: number) => known.current.get(slot) ?? 0;
+  const known = useRef(new Map<number, { color: number; look: Look }>());
+  for (const p of room.players) known.current.set(p.slot, { color: uniform(p), look: p.look });
+  const colorOf = (slot: number) => known.current.get(slot)?.color ?? 0;
+  const lookOf = (slot: number) => known.current.get(slot)?.look;
   const { cols, rows, seconds, goal } = MODES[room.mode];
 
   return (
@@ -136,7 +153,7 @@ export function Arena({ conn, room }: { conn: Conn; room: RoomView }) {
       </div>
 
       <div className="stage">
-        <Board game={game} colorOf={colorOf} onFrame={onFrame} label="Tablero de juego" />
+        <Board game={game} colorOf={colorOf} lookOf={lookOf} onFrame={onFrame} label="Tablero de juego" />
         {playing && !!hud?.count && <p className="veil count">{hud.count}</p>}
         {playing && hud?.sudden === 'new' && (
           <p className="sudden" role="status">
@@ -146,6 +163,15 @@ export function Arena({ conn, room }: { conn: Conn; room: RoomView }) {
         )}
         {playing && hud?.me && !hud.me.a && hud.sudden !== 'new' && (
           <p className="fallen">{hud.sudden || hud.lives[room.you] === 0 ? 'Quedaste fuera' : '¡Te alcanzó el fuego!'}</p>
+        )}
+        {playing && talking && !watching && (
+          <div className="emotes" data-top={talking === 'top'} role="group" aria-label="Reacciones">
+            {emotes.map((i) => (
+              <button key={i.id} type="button" aria-label={i.name} onClick={() => say(i.key)}>
+                <ItemArt item={i} color={0} size={44} />
+              </button>
+            ))}
+          </div>
         )}
         {room.phase === 'over' && <Result conn={conn} room={room} />}
       </div>
@@ -169,6 +195,20 @@ export function Arena({ conn, room }: { conn: Conn; room: RoomView }) {
           </>
         )}
         <span className="gap" />
+        {!watching && (
+          <button
+            className="tool"
+            aria-label="Reaccionar"
+            aria-expanded={!!talking}
+            onClick={() => {
+              // en la mitad donde no estás, para no taparte
+              const y = game.latest?.f.find((f) => f.i === game.you)?.y ?? 0;
+              setTalking(!talking && (y > (rows * TILE) / 2 ? 'top' : 'bottom'));
+            }}
+          >
+            <Icon kind="chat" size={40} />
+          </button>
+        )}
         <FullScreen />
         <button className="tool" aria-label="Sonido" aria-pressed={!muted} onClick={toggleMuted}>
           <Icon kind={muted ? 'muted' : 'sound'} size={40} />
@@ -227,7 +267,7 @@ function Result({ conn, room }: { conn: Conn; room: RoomView }) {
       {heroes.length > 0 && (
         <div className="heroes">
           {heroes.map((p) => (
-            <Soldier key={p.slot} color={uniform(p)} cheer size={heroes.length > 2 ? 80 : 128} />
+            <Soldier key={p.slot} color={uniform(p)} skin={p.look.skin} cheer size={heroes.length > 2 ? 80 : 128} />
           ))}
         </div>
       )}
@@ -236,9 +276,24 @@ function Result({ conn, room }: { conn: Conn; room: RoomView }) {
       {!r.counts && room.you > 0 && (
         <p className="hint">{r.reason === 'abandoned' ? 'Duró muy poco' : 'Partida de práctica'}: no suma a tu marcador</p>
       )}
+      {r.counts && room.you > 0 && <Pay />}
       <Next conn={conn} room={room} />
     </div>
   );
+}
+
+/** Las monedas de la partida, en cuanto el servidor las guarda. */
+function Pay() {
+  const { wallet } = useSaved();
+  const before = useRef(wallet?.coins);
+  before.current ??= wallet?.coins;
+  if (!wallet) return authEnabled ? <p className="hint">Con una cuenta V3D1, esta partida te habría dado monedas para la tienda</p> : null;
+  const won = wallet.coins - before.current!;
+  return won > 0 ? (
+    <p className="pay" role="status">
+      + <Coins value={won} />
+    </p>
+  ) : null;
 }
 
 /** Qué sigue: la revancha empieza sola cuando todos la piden, y si nadie decide se vuelve a la sala. */

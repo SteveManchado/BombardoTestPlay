@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { TILE } from '@bb/engine';
+import { TILE, wornItem, type Look } from '@bb/engine';
 import type { GameClient } from '@/lib/game/client';
 import { T, draw } from '@/lib/game/render';
 import { loadSprites } from '@/lib/game/sprites';
@@ -10,23 +10,27 @@ import { loadSprites } from '@/lib/game/sprites';
 export function Board({
   game,
   colorOf,
+  lookOf,
   onFrame,
   label,
 }: {
   game: GameClient;
   colorOf: (slot: number) => number;
+  lookOf?: (slot: number) => Look | undefined;
   onFrame?: (now: number) => void;
   label: string;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [failed, setFailed] = useState(false);
-  const live = useRef({ colorOf, onFrame });
-  live.current = { colorOf, onFrame };
+  const live = useRef({ colorOf, lookOf, onFrame });
+  live.current = { colorOf, lookOf, onFrame };
 
   useEffect(() => {
     const ctx = canvas.current!.getContext('2d')!;
     let raf = 0;
     let stopped = false;
+    // las chispas, del color de cada explosión
+    game.sparks = (owner) => wornItem(live.current.lookOf?.(owner), 'fire').ramp?.slice(1, 4);
     loadSprites().then(
       (sprites) => {
         let last = performance.now();
@@ -52,7 +56,7 @@ export function Board({
             camera = camera === null ? goal : camera + (goal - camera) * Math.min(1, step / 120);
           }
           ctx.canvas.style.transform = camera ? `translateX(${-camera}px)` : '';
-          draw(ctx, sprites, scene, now, { you: game.you, colorOf: live.current.colorOf });
+          draw(ctx, sprites, scene, now, { you: game.you, colorOf: live.current.colorOf, lookOf: live.current.lookOf });
         };
         loop();
       },

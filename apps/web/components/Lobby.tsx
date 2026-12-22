@@ -5,7 +5,9 @@ import { CHAT_MAX, LIVES, TEAM_MAX, enemiesAt, type ItemKind, type Mode, type Ro
 import { COLORS, TEAMS } from '@/lib/config';
 import { saveProfile, type Profile } from '@/lib/profile';
 import type { useRoom } from '@/lib/useRoom';
-import { Icon, ProfileFields, Soldier, SureButton } from './bits';
+import { Icon, ProfileFields, SureButton } from './bits';
+import { Soldier, Title } from './Look';
+import { PlayerDialog } from './Player';
 
 export type Conn = ReturnType<typeof useRoom>;
 
@@ -44,6 +46,8 @@ export function Lobby({ conn, room }: { conn: Conn; room: RoomView }) {
     const team = i % 2 ? 2 : 1;
     return { player: room.players.filter((x) => x.team === team)[i >> 1], team: TEAMS[team] };
   });
+
+  const [seen, setSeen] = useState<string | null>(null);
 
   // El nombre se escribe aquí y se envía al hacer una pausa, no con cada letra
   const [name, setName] = useState(me.name);
@@ -101,10 +105,17 @@ export function Lobby({ conn, room }: { conn: Conn; room: RoomView }) {
             const state = p.bot ? 'Bot' : !p.online ? 'Reconectando' : p.slot === room.host ? 'Anfitrión' : p.ready ? 'Listo' : 'En espera';
             return (
               <li key={i} data-ready={p.ready || p.slot === room.host} style={style}>
-                <Soldier color={color!} cheer={p.ready} size={room.max > 4 ? 44 : 56} />
+                <Soldier color={color!} skin={p.look.skin} cheer={p.ready} size={room.max > 4 ? 44 : 56} />
                 <strong>
-                  {p.name}
+                  {p.uid ? (
+                    <button type="button" className="link" onClick={() => setSeen(p.uid!)} aria-label={`Ver el perfil de ${p.name}`}>
+                      {p.name}
+                    </button>
+                  ) : (
+                    p.name
+                  )}
                   {p.slot === room.you && ' (tú)'}
+                  <Title outfit={p.look} />
                 </strong>
                 <span>
                   <Icon kind={p.bot ? 'ready' : !p.online ? 'offline' : p.slot === room.host ? 'host' : p.ready ? 'ready' : 'waiting'} size={24} /> {state}
@@ -166,6 +177,7 @@ export function Lobby({ conn, room }: { conn: Conn; room: RoomView }) {
         onChange={(settings) => send({ t: 'settings', settings })}
       />
       <Chat conn={conn} />
+      {seen && <PlayerDialog uid={seen} onClose={() => setSeen(null)} />}
     </main>
   );
 }

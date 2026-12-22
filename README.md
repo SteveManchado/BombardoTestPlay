@@ -7,6 +7,7 @@ Drop bombs, break bricks and catch your friends in the blast. Up to 8 players pe
 - **Authoritative server:** the room simulates the match at 30 ticks per second and validates every step and bomb, so nobody can cheat by editing the client. Items hidden under bricks are never sent
 - **Client-side prediction:** your player moves instantly and still ends up exactly where the server says, tested with simulated lag and jitter
 - **Shared rules engine:** a pure TypeScript package with tests, used by the server, the web client and the bot match on the home page
+- **Server-side economy:** coins, purchases, challenges and rankings are decided by Postgres functions; the browser can only ask
 - **Monorepo:** `packages/engine`, `apps/server` (Cloudflare), `apps/web` (Next.js static export). A single Worker serves both the site and the rooms
 
 > Documentación completa en español abajo
@@ -40,8 +41,8 @@ Hay cuatro mapas (pradera, búnker, desierto y nieve) y cuatro enemigos en la ca
 |---|---|---|
 | `packages/engine` | Reglas del juego, bots y sala (TypeScript puro) + pruebas | Lo usan la web y el servidor |
 | `apps/server` | Salas en tiempo real (Cloudflare Workers + Durable Objects, `partyserver`). También entrega la web | Cloudflare |
-| `apps/web` | Web (Next.js): portada, sala, partida, perfil y reglas. Se compila a archivos estáticos | Cloudflare, en el mismo Worker |
-| `supabase` | Tabla y permisos de las cuentas | Supabase |
+| `apps/web` | Web (Next.js): portada, sala, partida, tienda, retos, ranking, perfiles y reglas. Se compila a archivos estáticos | Cloudflare, en el mismo Worker |
+| `supabase` | Tablas, permisos y funciones de las cuentas, la tienda, los retos y el ranking | Supabase |
 | `art-src` | El script que convierte las láminas en las hojas del juego, los iconos y los fondos | Tu equipo |
 
 ### Cómo viaja una partida
@@ -67,7 +68,8 @@ Para jugar contra ti, abre la misma sala en dos pestañas: cada una es un jugado
 
 | Comando | Qué comprueba |
 |---|---|
-| `npm test` | Reglas, salas, bots y predicción con red simulada |
+| `npm test` | Reglas, salas, bots, predicción con red simulada y que el catálogo coincida con el de la base de datos |
+| `npm run catalog` | Copia el catálogo de la tienda a `supabase/schema.sql` |
 | `npm run smoke` | Cuatro jugadores contra un servidor real (con `npm run dev` abierto) |
 | `npm run typecheck` | Tipos de los tres paquetes |
 | `npm run build` | Compilación de la web |
@@ -96,6 +98,14 @@ Sin configurar esto se juega como invitado y el marcador se guarda en el navegad
 4. **Resultados:** `npm run results-key` crea el secreto del servidor en Cloudflare e imprime un SQL con su huella; pégalo también en *SQL Editor*
 
 El marcador lo escribe solo el servidor de las partidas, con la función `bombardo_save`: el navegador puede cambiar el nombre y el color, pero no los resultados
+
+### Tienda, retos y ranking
+
+El catálogo vive en `packages/engine/src/cosmetics.ts`: objetos, precios, retos, monedas y rangos. Después de cambiarlo, corre `npm run catalog`, pega `supabase/schema.sql` en *SQL Editor* y vuelve a publicar, en ese orden
+
+- Las monedas, las compras y los premios los decide Supabase (`bombardo_buy`, `bombardo_equip`, `bombardo_claim`, `bombardo_checkin`). El navegador solo puede cambiar el nombre, el color, la presentación y si el perfil es público
+- Los cosméticos que se ven en la partida los pide el servidor de salas a Supabase, no al jugador
+- Los objetos cuya lámina todavía no existe no aparecen en la web. `python art-src/build.py tienda` convierte las láminas nuevas y los activa
 
 La clave pública puede verse: los permisos de la tabla hacen que cada persona solo acceda a su perfil. La clave secreta (`service_role`) no se usa y no debe ponerse aquí
 

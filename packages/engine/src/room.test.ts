@@ -258,3 +258,30 @@ it('los nombres no parten un emoji ni aceptan otra cosa que texto', () => {
   expect(cleanText('ABCDEFGHI😀X', 10)).toBe('ABCDEFGHI😀');
   expect(cleanText({ toString: 1 }, 10)).toBe('');
 });
+
+describe('cosméticos', () => {
+  it('los demás ven lo que lleva, y su cuenta solo si el perfil es público', () => {
+    const r = new Room('ABCDE');
+    r.join('a', 'Ana', 0, 'pvp', true);
+    r.join('b', 'Beto', 1, 'pvp');
+    r.identify('a', 'cuenta-a', { bomb: 'cobalto' }, true);
+    r.identify('b', 'cuenta-b', { fire: 'neon' }, false);
+    const [ana, beto] = r.viewFor('b').players;
+    expect(ana).toMatchObject({ look: { bomb: 'cobalto' }, uid: 'cuenta-a' });
+    expect(beto).toMatchObject({ look: { fire: 'neon' } });
+    expect(beto.uid).toBeUndefined();
+  });
+
+  it('solo reacciona con lo que tiene, y durante la partida', () => {
+    const r = new Room('ABCDE');
+    r.join('a', 'Ana', 0, 'coop', true);
+    expect(r.emote('a', 'trofeo')).toBeNull();
+    r.start('a', 1);
+    expect(r.emote('a', 'trofeo')).toBe(1);
+    expect(r.emote('a', 'risa')).toBeNull();
+    r.identify('a', 'cuenta-a', { emotes: ['risa'] }, true);
+    expect(r.emote('a', 'risa')).toBe(1);
+    expect(r.emote('a', 'inventada')).toBeNull();
+    expect(r.emote('otro', 'trofeo')).toBeNull();
+  });
+});

@@ -14,7 +14,7 @@ import {
   type Dir,
   type ServerMsg,
 } from '@bb/engine';
-import { saveResults, whoIs, type ResultsEnv } from './results';
+import { lookOf, saveResults, whoIs, type ResultsEnv } from './results';
 
 interface Env extends ResultsEnv {
   Room: DurableObjectNamespace<Room>;
@@ -29,6 +29,7 @@ interface Env extends ResultsEnv {
 const GRACE_MS = 20_000;
 const CLOCK_MS = 1_000;
 const CHAT_GAP_MS = 500;
+const EMOTE_GAP_MS = 1_200;
 const CHAT_KEEP = 40;
 /** Mensajes por segundo que se aceptan de una conexión (jugar rápido usa unos 15). */
 const MAX_PER_SECOND = 60;
@@ -43,6 +44,7 @@ interface Usage {
   second: number;
   count: number;
   lastChat: number;
+  lastEmote: number;
   lastAccount: number;
 }
 
@@ -212,7 +214,7 @@ export class Room extends Server<Env> {
 
   private allow(id: string): boolean {
     const second = Math.floor(Date.now() / 1000);
-    const u = this.usage.get(id) ?? { second, count: 0, lastChat: 0, lastAccount: 0 };
+    const u = this.usage.get(id) ?? { second, count: 0, lastChat: 0, lastEmote: 0, lastAccount: 0 };
     if (u.second !== second) {
       u.second = second;
       u.count = 0;
@@ -220,6 +222,16 @@ export class Room extends Server<Env> {
     u.count++;
     this.usage.set(id, u);
     return u.count <= MAX_PER_SECOND;
+  }
+
+  /** De quién es la conexión y cómo viste. Si solo falla lo segundo, sus resultados se guardan igual. */
+  private async identify(id: string, token: string) {
+    const account = await whoIs(this.env, token);
+    if (!account) return;
+    this.room.identify(id, account);
+    const { look, open } = await lookOf(this.env, account);
+    this.room.identify(id, account, look, open);
+    if (this.room.has(id)) this.sendRoom();
   }
 
   private handle(conn: Connection, msg: ClientMsg) {
@@ -241,10 +253,15 @@ export class Room extends Server<Env> {
         const u = this.usage.get(id)!;
         if (typeof msg.token !== 'string' || !room.has(id) || Date.now() - u.lastAccount < ACCOUNT_GAP_MS) return;
         u.lastAccount = Date.now();
-        whoIs(this.env, msg.token).then(
-          (account) => account && room.identify(id, account),
-          (e) => console.error('No se pudo comprobar la cuenta', String(e)),
-        );
+        this.identify(id, msg.token).catch((e) => console.error('No se pudo comprobar la cuenta', String(e)));
+        return;
+      }
+      case 'emote': {
+        const u = this.usage.get(id)!;
+        const slot = room.emote(id, msg.key);
+        if (slot === null || Date.now() - u.lastEmote < EMOTE_GAP_MS) return;
+        u.lastEmote = Date.now();
+        this.sendAll({ t: 'emote', slot, key: msg.key });
         return;
       }
       case 'step': {

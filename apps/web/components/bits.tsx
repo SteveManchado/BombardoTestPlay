@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { COLOR_COUNT, NAME_MAX, type ItemKind } from '@bb/engine';
 import { COLORS } from '@/lib/config';
-import { CHEER, IDLE, ITEM, loadSprites, type Pos } from '@/lib/game/sprites';
+import { ITEM, type Pos } from '@/lib/game/sprites';
 import type { Profile } from '@/lib/profile';
 
 const UI = {
@@ -25,8 +25,19 @@ const UI = {
   play: [3, 3],
 } as const satisfies Record<string, Pos>;
 
-/** Dibujos de controles.png; en sus dos últimas filas están los del ranking y la tienda. */
-const CONTROL = { expand: [0, 1], shrink: [1, 1], rotate: [2, 1], helmet: [2, 3] } as const satisfies Record<string, Pos>;
+/** Dibujos de controles.png. */
+const CONTROL = {
+  expand: [0, 1],
+  shrink: [1, 1],
+  rotate: [2, 1],
+  podium: [0, 2],
+  shop: [1, 2],
+  coin: [2, 2],
+  chest: [3, 2],
+  lock: [0, 3],
+  spray: [1, 3],
+  helmet: [2, 3],
+} as const satisfies Record<string, Pos>;
 
 const SHEETS = [
   ['item', ITEM],
@@ -47,30 +58,8 @@ export function Icon({ kind, size = 32 }: { kind: ItemKind | keyof typeof CONTRO
   );
 }
 
-/** El recluta con el uniforme de un color. */
-export function Soldier({ color, cheer = false, size = 64 }: { color: number; cheer?: boolean; size?: number }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    let gone = false;
-    loadSprites().then(
-      ({ hero }) => {
-        const ctx = canvas.current?.getContext('2d');
-        if (gone || !ctx) return;
-        const [x, y] = cheer ? CHEER : IDLE.down;
-        ctx.clearRect(0, 0, 32, 32);
-        ctx.drawImage(hero[color], x * 32, y * 32, 32, 32, 0, 0, 32, 32);
-      },
-      () => {},
-    );
-    return () => {
-      gone = true;
-    };
-  }, [color, cheer]);
-  return <canvas ref={canvas} className="soldier" width={32} height={32} style={{ width: size, height: size }} aria-hidden />;
-}
-
 /** Pide un segundo toque para lo que no se puede deshacer. */
-export function SureButton(props: { label: string; ask: string; className: string; onSure: () => void; children: React.ReactNode }) {
+export function SureButton(props: { label: string; ask: string; className: string; disabled?: boolean; onSure: () => void; children: React.ReactNode }) {
   const [sure, setSure] = useState(false);
   useEffect(() => {
     if (!sure) return;
@@ -81,9 +70,13 @@ export function SureButton(props: { label: string; ask: string; className: strin
     <button
       type="button"
       className={props.className}
+      disabled={props.disabled}
       data-sure={sure}
       aria-label={sure ? `Toca otra vez: ${props.label}` : props.label}
-      onClick={() => (sure ? props.onSure() : setSure(true))}
+      onClick={() => {
+        setSure(!sure);
+        if (sure) props.onSure();
+      }}
     >
       {sure ? props.ask : props.children}
     </button>
