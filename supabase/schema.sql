@@ -12,6 +12,11 @@ create table if not exists public.bombardo_profiles (
   updated_at timestamptz not null default now()
 );
 
+-- Colores del uniforme, #rrggbb. `color` es de antes: el puesto en una paleta de 8 (se usa si falta main_color)
+alter table public.bombardo_profiles
+  add column if not exists main_color text check (main_color ~ '^#[0-9a-f]{6}$'),
+  add column if not exists second_color text check (second_color ~ '^#[0-9a-f]{6}$');
+
 -- Monedas, cosméticos y retos: solo los cambian las funciones de abajo
 alter table public.bombardo_profiles
   add column if not exists created_at timestamptz not null default now(),
@@ -51,10 +56,11 @@ drop policy if exists "bombardo: cambiar el mío" on public.bombardo_profiles;
 create policy "bombardo: cambiar el mío" on public.bombardo_profiles
   for update to authenticated using ((select auth.uid()) = id) with check ((select auth.uid()) = id);
 
--- Cada quien elige su nombre, su color y su presentación, pero no toca su marcador ni sus monedas
+-- Cada quien elige su nombre, sus colores y su presentación, pero no toca su marcador ni sus monedas
 revoke all on public.bombardo_profiles from anon, authenticated;
 grant select on public.bombardo_profiles to authenticated;
-grant insert (id, username, color, bio, open, updated_at), update (id, username, color, bio, open, updated_at)
+grant insert (id, username, color, main_color, second_color, bio, open, updated_at),
+  update (id, username, color, main_color, second_color, bio, open, updated_at)
   on public.bombardo_profiles to authenticated;
 
 -- ----- catálogo: sale de packages/engine/src/cosmetics.ts con `npm run catalog` -----
@@ -121,6 +127,18 @@ insert into public.bombardo_items (id, price) values
   ('fire:neon', 2500),
   ('fire:oro', null),
   ('fire:eclipse', null),
+  ('fire:agua', 400),
+  ('fire:slime', 400),
+  ('fire:caramelo', 400),
+  ('fire:palomitas', 400),
+  ('fire:burbujas', 400),
+  ('fire:confeti', 1000),
+  ('fire:flores', 1000),
+  ('fire:tinta', 1000),
+  ('fire:cristal', 1000),
+  ('fire:rayo', 2500),
+  ('fire:galaxia', 2500),
+  ('fire:pixel', 2500),
   ('emote:bombas', 0),
   ('emote:punos', 0),
   ('emote:trofeo', 0),
@@ -450,7 +468,7 @@ $$;
 -- El uid solo sale si su perfil es público. Quien consulta siempre recibe también su propio puesto
 drop function if exists public.bombardo_ranking(text, text);
 create function public.bombardo_ranking(period text, metric text)
-returns table (place bigint, uid uuid, username text, tag text, color smallint, equipped jsonb, value bigint, me boolean)
+returns table (place bigint, uid uuid, username text, tag text, color smallint, main_color text, equipped jsonb, value bigint, me boolean)
 language sql stable security definer set search_path = '' as $$
   with score as (
     select r.player, case metric when 'wins' then count(*) filter (where r.won) when 'points' then sum(r.points) else count(*) end as value
@@ -465,7 +483,7 @@ language sql stable security definer set search_path = '' as $$
     select rank() over (order by s.value desc) as place, s.player, s.value from score s where s.value > 0
   )
   select r.place, case when p.open or p.id = auth.uid() then p.id end, coalesce(p.username, 'Jugador'),
-    public.bombardo_tag(p.id), p.color, p.equipped, r.value, coalesce(p.id = auth.uid(), false)
+    public.bombardo_tag(p.id), p.color, p.main_color, p.equipped, r.value, coalesce(p.id = auth.uid(), false)
   from ranked r join public.bombardo_profiles p on p.id = r.player
   where r.place <= 100 or p.id = auth.uid()
   order by r.place, p.username limit 150;
@@ -475,11 +493,11 @@ $$;
 drop function if exists public.bombardo_player(uuid);
 create function public.bombardo_player(uid uuid)
 returns table (
-  id uuid, username text, tag text, color smallint, equipped jsonb, stats jsonb, bio text, since timestamptz,
+  id uuid, username text, tag text, color smallint, main_color text, equipped jsonb, stats jsonb, bio text, since timestamptz,
   streak_best integer, owned integer, claimed integer, recent jsonb, open boolean, me boolean
 )
 language sql stable security definer set search_path = '' as $$
-  select p.id, coalesce(p.username, 'Jugador'), public.bombardo_tag(p.id), p.color, p.equipped, p.stats,
+  select p.id, coalesce(p.username, 'Jugador'), public.bombardo_tag(p.id), p.color, p.main_color, p.equipped, p.stats,
     nullif(trim(regexp_replace(p.bio, '[[:cntrl:]]+', ' ', 'g')), ''), p.created_at,
     p.streak_best, cardinality(p.owned), cardinality(p.claimed),
     (select jsonb_agg(jsonb_build_object('mode', r.mode, 'won', r.won, 'points', r.points, 'level', r.level) order by r.played_at desc)

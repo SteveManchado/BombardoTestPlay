@@ -1,12 +1,12 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ITEMS, MODES, OVER_SECONDS, TICK_RATE, TILE, canEmote, type Dir, type FighterSnap, type Look, type RoomView, type Team } from '@bb/engine';
+import { ITEMS, MODES, OVER_SECONDS, PALETTE, TICK_RATE, TILE, canEmote, type Dir, type FighterSnap, type Look, type RoomView, type Team } from '@bb/engine';
 import { authEnabled } from '@/lib/auth';
-import { COLORS, TEAMS } from '@/lib/config';
+import { ENEMY_COLOR, TEAMS } from '@/lib/config';
 import type { GameClient } from '@/lib/game/client';
 import { REACH, aim } from '@/lib/game/stick';
-import { isReady } from '@/lib/looks';
+import { isReady, legible } from '@/lib/looks';
 import { useSaved } from '@/lib/profile';
 import { buzz, toggleMuted, useMuted } from '@/lib/sound';
 import { Icon, SureButton } from './bits';
@@ -104,9 +104,9 @@ export function Arena({ conn, room }: { conn: Conn; room: RoomView }) {
   }, [game, playing, watching]);
 
   // Los equipos no cambian en plena partida: quien se fue sigue con su color mientras se vea
-  const known = useRef(new Map<number, { color: number; look: Look }>());
+  const known = useRef(new Map<number, { color: string; look: Look }>());
   for (const p of room.players) known.current.set(p.slot, { color: uniform(p), look: p.look });
-  const colorOf = (slot: number) => known.current.get(slot)?.color ?? 0;
+  const colorOf = (slot: number) => known.current.get(slot)?.color ?? PALETTE[0];
   const lookOf = (slot: number) => known.current.get(slot)?.look;
   const { cols, rows, seconds, goal } = MODES[room.mode];
 
@@ -121,7 +121,7 @@ export function Arena({ conn, room }: { conn: Conn; room: RoomView }) {
         <ul>
           {room.mode === 'teams'
             ? ([1, 2] as const).map((t) => (
-                <li key={t} className="team" style={{ '--c': COLORS[TEAMS[t].color].hex } as React.CSSProperties}>
+                <li key={t} className="team" style={{ '--c': TEAMS[t].color } as React.CSSProperties}>
                   <span>Equipo {TEAMS[t].name}</span>
                   <strong>
                     {hud?.teams[t - 1] ?? 0} <small>de {goal}</small>
@@ -129,7 +129,7 @@ export function Arena({ conn, room }: { conn: Conn; room: RoomView }) {
                 </li>
               ))
             : room.players.map((p) => (
-                <li key={p.slot} style={{ '--c': COLORS[p.color].hex } as React.CSSProperties} data-away={!p.online}>
+                <li key={p.slot} style={{ '--c': legible(p.color) } as React.CSSProperties} data-away={!p.online}>
                   <span>{p.name}</span>
                   {coop ? (
                     <strong aria-label="Vidas">
@@ -141,7 +141,7 @@ export function Arena({ conn, room }: { conn: Conn; room: RoomView }) {
                 </li>
               ))}
           {coop && (
-            <li style={{ '--c': COLORS.at(-1)!.hex } as React.CSSProperties}>
+            <li style={{ '--c': ENEMY_COLOR } as React.CSSProperties}>
               <span>Enemigos</span>
               <strong>{hud?.enemies ?? 0}</strong>
             </li>
@@ -168,7 +168,7 @@ export function Arena({ conn, room }: { conn: Conn; room: RoomView }) {
           <div className="emotes" data-top={talking === 'top'} role="group" aria-label="Reacciones">
             {emotes.map((i) => (
               <button key={i.id} type="button" aria-label={i.name} onClick={() => say(i.key)}>
-                <ItemArt item={i} color={0} size={44} />
+                <ItemArt item={i} color={PALETTE[0]} size={44} />
               </button>
             ))}
           </div>
@@ -232,7 +232,7 @@ export function Arena({ conn, room }: { conn: Conn; room: RoomView }) {
 }
 
 /** El color que se ve en el tablero: por equipos, el del equipo. */
-const uniform = (p: { color: number; team: Team }) => (p.team ? TEAMS[p.team].color : p.color);
+const uniform = (p: { color: string; team: Team }) => (p.team ? TEAMS[p.team].color : p.color);
 
 const REASONS = {
   score: 'La meta de puntos se alcanzó antes de tiempo',

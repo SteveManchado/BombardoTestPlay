@@ -3,7 +3,9 @@ genera las hojas, los iconos y las imágenes de la web
 
 Uso: python art-src/build.py            todo (necesita Pillow y numpy, y las láminas en art-src/*.jpeg)
      python art-src/build.py tienda     solo los cosméticos: convierte las láminas que ya existan
+     python art-src/build.py tienda explosion     solo las que empiezan así; las demás se quedan como estaban
 """
+import hashlib
 import sys
 from pathlib import Path
 
@@ -24,6 +26,10 @@ SHEETS = "bombas-2 reacciones retratos-1 retratos-2 marcos insignias".split()
 CARDS = "tarjetas-1 tarjetas-2".split()
 POSTERS = "cartel-tienda cartel-retos cartel-ranking".split()
 SKINS = [f"uniforme-{k}" for k in "pirata chef vikingo buzo samurai esqueleto robot caballero".split()]
+
+
+# Explosiones: una hoja animada cada una. `fuego` es la de siempre, y la que se pinta de otros colores
+BLASTS = [f"explosion-{k}" for k in "fuego agua slime caramelo palomitas burbujas confeti flores tinta cristal rayo galaxia pixel".split()]
 
 
 def find(name):
@@ -120,69 +126,141 @@ def war(hero, bombs, tiles):
     return card.convert("RGB").resize((1024, 256), Image.NEAREST)
 
 
+def cutout(img, size, ground=is_green):
+    """Recorta el fondo a resolución completa y reduce después: conserva el detalle y deja el borde suave."""
+    a = np.asarray(img, dtype=float)
+    alpha = np.where(ground(a), 0.0, 1.0)
+    # un píxel menos de borde: ahí el JPEG ya mezcló el fondo con el dibujo
+    p = np.pad(alpha, 1, mode="edge")
+    alpha = np.minimum.reduce([alpha, p[:-2, 1:-1], p[2:, 1:-1], p[1:-1, :-2], p[1:-1, 2:]])
+    if ground is is_green:
+        a = a.copy()
+        a[..., 1] = np.minimum(a[..., 1], np.maximum(a[..., 0], a[..., 2]) * 1.04)
+    shrink = lambda c: np.asarray(Image.fromarray(c.astype(np.float32)).resize((size, size), Image.BOX))
+    cover = shrink(alpha)
+    rgb = [shrink(a[..., i] * alpha) / np.maximum(cover, 1e-6) for i in range(3)]
+    return Image.fromarray(np.dstack([*rgb, cover * 255]).clip(0, 255).round().astype(np.uint8), "RGBA")
+
+
+def is_magenta(a):
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    return (r > 120) & (b > 120) & (np.minimum(r, b) > g * 1.6) & (np.abs(r - b) < 70)
+
+
+def blast(img):
+    """Una explosión: 16 casillas de 128. Las láminas ya vienen encajadas, así que casi todo se queda como está dibujado."""
+    n, S = img.width // 4, 128
+    # lo que es verde (el slime) llega sobre fondo magenta
+    a = np.asarray(img, dtype=float)
+    corners = np.concatenate([a[:8, :8], a[:8, -8:], a[-8:, :8], a[-8:, -8:]]).reshape(-1, 3)
+    pink = is_magenta(np.median(corners, axis=0)[None, None])[0, 0]
+    out = Image.new("RGBA", (4 * S, 4 * S))
+    for i in range(16):
+        c, r = i % 4, i // 4
+        # casilla por casilla: así ninguna se mancha con la de al lado
+        cell = cutout(img.crop((c * n, r * n, c * n + n, r * n + n)), S, is_magenta if pink else is_green)
+        if pink:
+            p = np.array(cell).astype(float)
+            spill = np.maximum(0, np.minimum(p[..., 0], p[..., 2]) - p[..., 1]) * (p[..., 3] < 250)
+            p[..., 0] -= spill
+            p[..., 2] -= spill
+            cell = Image.fromarray(p.astype(np.uint8), "RGBA")
+        if r > 1:
+            # lo que se cuela de la casilla vecina: las puntas no llegan a la derecha, ni los trozos a ningún borde
+            keep = (0 if r == 2 else 3, 3, S - 3, S - 3)
+            clean = Image.new("RGBA", (S, S))
+            clean.paste(cell.crop(keep), keep[:2])
+            cell = clean
+        box = cell.getchannel("A").point(lambda v: 255 * (v > 40)).getbbox()
+        if not box:
+            # el último cuadro puede quedar vacío: ya se apagó
+            if c < 3:
+                sys.exit(f"La casilla {i + 1} está vacía")
+            continue
+        if r == 1 and c < 3 and box[2] < S - 2:
+            # un brazo que no llega al otro lado: se repite su primer cuarto, en espejo para que no se note la unión
+            part = cell.crop((0, 0, S // 4, S))
+            for k in range(4):
+                cell.paste(part if k % 2 == 0 else part.transpose(Image.Transpose.FLIP_LEFT_RIGHT), (k * S // 4, 0))
+        elif r == 3:
+            art = cell.crop(box)
+            cell = Image.new("RGBA", (S, S))
+            cell.paste(art, ((S - art.width) // 2, (S - art.height) // 2))
+        out.paste(cell, (c * S, r * S))
+    return out
+
+
 def dark_ground(a):
-    """Las insignias llegaron sobre un fondo oscuro liso, no verde: quita solo lo que se toca con el borde."""
+    """Las insignias llegaron sobre un fondo oscuro liso, no verde: solo es fondo lo que se toca con el borde."""
     ground = np.median(np.concatenate([a[:3], a[-3:]]).reshape(-1, 3), axis=0)
-    flat = np.abs(a - ground).max(axis=2) < 11
-    out = np.zeros_like(flat)
-    out[0], out[-1], out[:, 0], out[:, -1] = flat[0], flat[-1], flat[:, 0], flat[:, -1]
-    # los huecos de las asas del trofeo no llegan al borde
-    for y, x in ((160, 18), (161, 46)):
-        out[y, x] = flat[y, x]
-    while True:
-        grown = out.copy()
-        grown[1:] |= out[:-1]
-        grown[:-1] |= out[1:]
-        grown[:, 1:] |= out[:, :-1]
-        grown[:, :-1] |= out[:, 1:]
-        grown &= flat
-        if (grown == out).all():
-            break
-        out = grown
-    a = np.where(out[..., None], 0, a)
-    return Image.fromarray(np.dstack([a, np.where(out, 0, 255)]).astype(np.uint8), "RGBA")
+    flat = Image.fromarray(np.where(np.abs(a - ground).max(axis=2) < 11, 255, 0).astype(np.uint8)).copy()
+    h, w = a.shape[:2]
+    # el borde, y los huecos de las asas del trofeo, que no llegan a él
+    seeds = [(x, y) for x in range(0, w, 8) for y in (0, h - 1)] + [(x, y) for y in range(0, h, 8) for x in (0, w - 1)]
+    seeds += [(int((x + 0.5) * w / 256), int((y + 0.5) * h / 256)) for x, y in ((18, 160), (46, 161))]
+    for s in seeds:
+        if flat.getpixel(s) == 255:
+            ImageDraw.floodfill(flat, s, 128)
+    return np.asarray(flat) == 128
 
 
-def blue_cross(a):
-    """La cruz roja sobre blanco es un emblema protegido: la Médica la lleva azul, en la cofia y en la bata."""
-    for x0, y0, x1, y1 in ((152, 4, 168, 19), (166, 57, 175, 64)):
-        box = a[y0:y1, x0:x1]
-        red = (box[..., 0] > box[..., 1] * 1.12) & (box[..., 0] > box[..., 2] * 1.12)
-        box[red] = box[red][:, ::-1]
-    return a
+def portraits(img):
+    """El Androide va en su propia lámina, y la cruz roja sobre blanco es un emblema protegido: la Médica la lleva azul."""
+    img = img.copy()
+    if find("androide"):
+        s = img.width // 4
+        img.paste(load("androide").resize((s, s), Image.LANCZOS), (0, 2 * s))
+    a = np.array(img)
+    k = img.width / 256
+    for box in ((152, 4, 168, 19), (166, 57, 175, 64)):
+        x0, y0, x1, y1 = (round(v * k) for v in box)
+        part = a[y0:y1, x0:x1].astype(float)
+        red = (part[..., 0] > part[..., 1] * 1.12) & (part[..., 0] > part[..., 2] * 1.12)
+        a[y0:y1, x0:x1][red] = a[y0:y1, x0:x1][red][:, ::-1]
+    return Image.fromarray(a)
 
 
-def shop():
+def uniform(name):
+    """Un uniforme a su resolución real: 64 píxeles por postura, y 50 el pirata."""
+    n = 200 if name == "uniforme-pirata" else 256
+    a = native(load(name), n, n)
+    out = keyed(a)
+    # 50 no encaja en las casillas de 64: se guarda ampliado para que se reduzca sin deformarse
+    return out.resize((800, 800), Image.NEAREST) if n == 200 else out
+
+
+def shop(only=""):
     """Convierte las láminas de cosméticos que haya y anota cuáles están listas."""
     ART.mkdir(parents=True, exist_ok=True)
-    ready = [n for n in SHEETS + CARDS + POSTERS + SKINS if find(n)]
+    ready = [n for n in SHEETS + BLASTS + CARDS + POSTERS + SKINS if find(n)]
+    urls = {}
     for name in ready:
+        path = ART / f"{name}.{'png' if name in SKINS else 'webp'}"
+        # la huella cambia con el dibujo: nadie se queda con el anterior guardado en el navegador
+        stamp = lambda: f"/arte/{path.name}?{hashlib.sha1(path.read_bytes()).hexdigest()[:8]}"
+        if not name.startswith(only) and path.exists():
+            urls[name] = stamp()
+            continue
         img = load(name)
         if name not in POSTERS and abs(img.width - img.height) > img.width * 0.02:
             sys.exit(f"{name} mide {img.width}x{img.height}: la lámina tiene que ser cuadrada")
         if name in SKINS:
-            a = native(img, 128, 128)
-            green = is_green(a)
-            # el amarillo no lo pinta el juego: queda igual para todos
-            a = nearest(a, RECRUIT + ["fbf236"])
-            a[green] = (0, 255, 0)
-            save(keyed(a), ART / f"{name}.png")
+            save(uniform(name), path)
+        elif name in BLASTS:
+            blast(img).save(path, quality=90, method=6)
         elif name in SHEETS:
-            a = native(img, 256, 256)
-            if name == "insignias":
-                save(dark_ground(a), ART / f"{name}.png")
-            else:
-                save(keyed(blue_cross(a) if name == "retratos-1" else a), ART / f"{name}.png")
-        elif name in CARDS:
-            Image.fromarray(native(img, 256, 256).astype(np.uint8)).resize((1024, 1024), Image.NEAREST).save(ART / f"{name}.webp", quality=84, method=6)
+            img = portraits(img) if name == "retratos-1" else img
+            cutout(img, 1024, dark_ground if name == "insignias" else is_green).save(path, quality=88, method=6)
         else:
-            h = round(480 * img.height / img.width)
-            Image.fromarray(native(img, 480, h).astype(np.uint8)).resize((1440, h * 3), Image.NEAREST).save(ART / f"{name}.webp", quality=84, method=6)
+            w = 1400 if name in CARDS else 1440
+            img.resize((w, round(w * img.height / img.width)), Image.LANCZOS).save(path, quality=84, method=6)
+        urls[name] = stamp()
+        print(f"{path.name}  {path.stat().st_size // 1024} KB")
     manifest = WEB / "lib" / "art.ts"
     head = manifest.read_text(encoding="utf8").splitlines()[0]
-    names = ", ".join(f"'{n}'" for n in ready)
-    manifest.write_text(f"{head}\nexport const ART: readonly string[] = [{names}];\n", encoding="utf8", newline="\n")
-    missing = [n for n in SHEETS + CARDS + POSTERS + SKINS if n not in ready]
+    rows = "".join(f"  '{n}': '{u}',\n" for n, u in urls.items())
+    manifest.write_text(f"{head}\nexport const ART: Readonly<Record<string, string>> = {{\n{rows}}};\n", encoding="utf8", newline="\n")
+    missing = [n for n in SHEETS + BLASTS + CARDS + POSTERS + SKINS if n not in ready]
     print(f"Listas: {len(ready)}. Faltan: {', '.join(missing) or 'ninguna'}")
 
 
@@ -200,7 +278,7 @@ def main():
     war(*sheets).save(ART / "modo-guerra.webp", quality=86, method=6)
     # A 160 px por dibujo: la palanca y el botón se ven grandes en el celular
     save(keyed(np.asarray(load("controles").resize((640, 640), Image.BOX), dtype=float)), ART / "controles.png")
-    save(keyed(np.asarray(load("iconos").resize((384, 384), Image.BOX), dtype=float)), ART / "iconos.png")
+    save(keyed(np.asarray(load("iconos").resize((640, 640), Image.BOX), dtype=float)), ART / "iconos.png")
 
     logo = keyed(np.asarray(load("logo").resize((1493, 640), Image.BOX), dtype=float))
     logo = logo.crop(logo.getbbox())
@@ -220,4 +298,4 @@ def main():
 if __name__ == "__main__":
     if "tienda" not in sys.argv:
         main()
-    shop()
+    shop(sys.argv[2] if len(sys.argv) > 2 else "")

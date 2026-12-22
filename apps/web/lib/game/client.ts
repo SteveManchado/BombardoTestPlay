@@ -24,7 +24,7 @@ const PENDING_BOMB_MS = 600;
 const DEATH_MS = 1300;
 const PUFF_MS = 900;
 const EMOTE_MS = 2200;
-const SPARKS = ['#fbf236', '#df7126', '#d95763'];
+const SPARKS: Sparks = { colors: ['#fbf236', '#df7126', '#d95763'] };
 
 export interface SceneFighter {
   slot: number;
@@ -52,11 +52,23 @@ export interface Particle {
   vy: number;
   life: number;
   color: string;
+  /** Caída, o subida si es negativa. */
+  pull: number;
+  /** Un trozo dibujado en la hoja de esa explosión. */
+  chip?: { fire: string; cell: number };
 }
-/** Lo que queda un momento después de la explosión: el ladrillo roto o el humo. */
+/** Lo que salta de la explosión de alguien. */
+export interface Sparks {
+  colors?: readonly string[];
+  /** La explosión de la que salen los trozos dibujados, y cómo se mueven. */
+  fire?: string;
+  pull?: number;
+}
+/** Lo que queda un momento después de la explosión: el ladrillo roto o la mancha del suelo. */
 export interface Puff {
   cell: number;
-  kind: 'brick' | 'smoke';
+  kind: 'brick' | 'stain';
+  owner: number;
   /** 0 a 1 */
   t: number;
 }
@@ -95,11 +107,11 @@ export class GameClient {
   private tapped: Dir | null = null;
   private pending: { cell: number; until: number }[] = [];
   private deaths: { slot: number; enemy?: EnemyKind; x: number; y: number; at: number; mine: boolean }[] = [];
-  private puffs: { cell: number; kind: Puff['kind']; at: number }[] = [];
+  private puffs: { cell: number; kind: Puff['kind']; owner: number; at: number }[] = [];
   private particles: Particle[] = [];
   private emotes = new Map<number, { key: string; at: number }>();
   /** Colores de las chispas de cada jugador (los de siempre si no se dice otra cosa). */
-  sparks: (owner: number) => readonly string[] | undefined = () => undefined;
+  sparks: (owner: number) => Sparks | undefined = () => undefined;
   /** Tu posición adelantada. Sin `synced` se muestra la del servidor hasta volver a coincidir. */
   private local = { from: 0, to: 0, progress: 0, dir: 'down' as Dir, epoch: -1, synced: false };
 
@@ -175,7 +187,7 @@ export class GameClient {
       for (const [cell, , shape, owner] of fresh) {
         const brick = this.cells[cell] === Cell.Brick;
         this.burst(cell, brick, this.sparks(owner));
-        if (brick || shape === 0) this.puffs.push({ cell, kind: brick ? 'brick' : 'smoke', at: now });
+        if (brick || shape === 0) this.puffs.push({ cell, kind: brick ? 'brick' : 'stain', owner, at: now });
       }
     }
     this.cells = cells;
@@ -183,16 +195,21 @@ export class GameClient {
     this.pending = this.pending.filter((p) => !placed.has(p.cell));
   }
 
-  private burst(cell: number, brick: boolean, fire: readonly string[] = SPARKS) {
-    const colors = brick ? ['#696a6a', '#9badb7', '#595652'] : fire;
+  private burst(cell: number, brick: boolean, { colors = SPARKS.colors!, fire, pull = 0 }: Sparks = SPARKS) {
+    const tones = brick ? ['#696a6a', '#9badb7', '#595652'] : colors;
+    const chips = !brick && fire;
     for (let i = 0; i < 6; i++) {
+      const chip = chips && i < 2 ? { fire: chips, cell: 12 + i } : undefined;
       this.particles.push({
         x: colOf(cell) * TILE + TILE / 2,
         y: rowOf(cell) * TILE + TILE / 2,
         vx: (Math.random() - 0.5) * 180,
-        vy: (Math.random() - 0.5) * 180,
-        life: 0.2 + Math.random() * 0.25,
-        color: colors[i % colors.length],
+        // los que caen salen primero hacia arriba
+        vy: (Math.random() - 0.5) * 180 - (chips && pull > 200 ? 90 : 0),
+        life: (0.2 + Math.random() * 0.25) * (chips ? 1.8 : 1),
+        color: tones[i % tones.length],
+        pull: chips ? pull : 0,
+        chip,
       });
     }
   }
@@ -302,6 +319,7 @@ export class GameClient {
     this.puffs = this.puffs.filter((p) => now - p.at < PUFF_MS);
     const secs = dt / 1000;
     this.particles = this.particles.filter((p) => {
+      p.vy += p.pull * secs;
       p.x += p.vx * secs;
       p.y += p.vy * secs;
       p.life -= secs;
@@ -319,7 +337,7 @@ export class GameClient {
         ...this.pending.map((p) => ({ cell: p.cell, owner: this.you, left: FUSE_TICKS })),
       ],
       flames: field.flames.filter(([, end]) => end > serverTick).map(([cell, end, shape, owner]) => ({ cell, shape, owner, left: (end - serverTick) / FLAME_TICKS })),
-      puffs: this.puffs.map((p) => ({ cell: p.cell, kind: p.kind, t: (now - p.at) / PUFF_MS })),
+      puffs: this.puffs.map((p) => ({ cell: p.cell, kind: p.kind, owner: p.owner, t: (now - p.at) / PUFF_MS })),
       fighters,
       deaths: this.deaths.map((d) => ({ slot: d.slot, enemy: d.enemy, x: d.x, y: d.y, t: (now - d.at) / DEATH_MS, mine: d.mine })),
       particles: this.particles,

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { GOALS } from '@bb/engine';
 import { authEnabled, useAuth } from '@/lib/auth';
+import { artUrl } from '@/lib/looks';
 import { progressOf, today, useSaved, type Saved } from '@/lib/profile';
 import { Icon } from './bits';
 
@@ -81,7 +82,7 @@ export function Nav() {
 /** El título de una sección, con su cartel cuando exista. */
 export function Banner({ title, art, children }: { title: string; art: string | null; children: React.ReactNode }) {
   return (
-    <header className="panel banner" data-art={!!art} style={art ? ({ '--art': `url('/arte/${art}.webp')` } as React.CSSProperties) : undefined}>
+    <header className="panel banner" data-art={!!art} style={art ? ({ '--art': `url('${artUrl(art)}')` } as React.CSSProperties) : undefined}>
       <h1>{title}</h1>
       <p>{children}</p>
     </header>

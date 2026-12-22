@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { authEnabled, useAuth } from '@/lib/auth';
 import { CODE_LENGTH, newRoomCode, normalizeCode } from '@/lib/config';
 import { saveProfile, useSaved } from '@/lib/profile';
-import { ProfileFields } from './bits';
+import { NameField } from './bits';
 import { Demo } from './Demo';
 import { Hub } from './Nav';
 
@@ -16,7 +16,7 @@ export function Home() {
 
   const go = (path: string) => {
     // aunque no escribas nada, ya elegiste jugar así: la sala no te lo vuelve a preguntar
-    if (!profile.name.trim()) saveProfile({ name: 'Jugador', color: profile.color });
+    if (!profile.name.trim()) saveProfile({ name: 'Jugador' });
     // carga completa: todas las salas son la misma página estática y leen el código de la dirección
     location.assign(path);
   };
@@ -36,7 +36,7 @@ export function Home() {
       </div>
 
       <section className="panel play" aria-label="Jugar">
-        <ProfileFields value={profile} onChange={saveProfile} />
+        <NameField value={profile.name} onChange={(name) => saveProfile({ name })} />
         <div className="modes">
           <button onClick={() => go(`/sala/${newRoomCode()}?modo=batalla`)}>
             <img src="/arte/modo-batalla.webp" width={768} height={576} alt="" />

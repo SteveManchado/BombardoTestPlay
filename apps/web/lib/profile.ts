@@ -1,9 +1,8 @@
 import { useSyncExternalStore } from 'react';
-import { getItem, type Item, type Metric, type Outfit } from '@bb/engine';
+import { asColors, getItem, type Colors, type Item, type Metric, type Outfit } from '@bb/engine';
 
-export interface Profile {
+export interface Profile extends Colors {
   name: string;
-  color: number;
 }
 
 export const STATS = ['battles', 'wins', 'points', 'campaigns', 'cleared', 'level'] as const;
@@ -42,7 +41,7 @@ export function cleanStats(raw: unknown): Stats {
   return Object.fromEntries(STATS.map((k) => [k, Number.isSafeInteger(s[k]) && s[k]! > 0 ? s[k]! : 0])) as Stats;
 }
 
-const GUEST: Saved = { name: '', color: 0, stats: cleanStats(null), account: null, wallet: null };
+const GUEST: Saved = { name: '', ...asColors(null, null), stats: cleanStats(null), account: null, wallet: null };
 let saved: Saved | null = null;
 const views = new Set<() => void>();
 const savers = new Set<(p: Saved) => void>();
@@ -53,7 +52,7 @@ export function getSaved(): Saved {
     const p = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Saved>;
     saved = {
       name: typeof p.name === 'string' ? p.name : '',
-      color: Number.isInteger(p.color) ? p.color! : 0,
+      ...asColors(p.color, p.second),
       stats: cleanStats(p.stats),
       account: typeof p.account === 'string' ? p.account : null,
       // se vuelve a traer al entrar: mientras, no se enseña nada viejo
@@ -83,8 +82,11 @@ function save(patch: Partial<Saved>) {
 
 export const resetSaved = () => replaceSaved(GUEST);
 export const onSaved = (f: (p: Saved) => void) => void savers.add(f);
-export const loadProfile = (): Profile => ({ name: getSaved().name, color: getSaved().color });
-export const saveProfile = ({ name, color }: Profile) => save({ name, color });
+export function loadProfile(): Profile {
+  const { name, color, second } = getSaved();
+  return { name, color, second };
+}
+export const saveProfile = (p: Partial<Profile>) => save(p);
 
 /** Suma una partida de invitado. Con cuenta, el marcador lo lleva el servidor. */
 export function addStats({ level = 0, ...gained }: Partial<Stats>) {

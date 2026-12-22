@@ -13,9 +13,9 @@ export default function Privacidad() {
 
         <h2>Qué datos guardamos</h2>
         <ul className="dots">
-          <li>Si juegas como invitado, tu nombre, tu color, tus ajustes y tu marcador se guardan solo en tu navegador</li>
+          <li>Si juegas como invitado, tu nombre, tus colores, tus ajustes y tu marcador se guardan solo en tu navegador</li>
           <li>
-            Si creas una cuenta V3D1, guardamos tu correo, tu nombre de jugador, tu color, tu marcador, tus monedas y cosméticos,
+            Si creas una cuenta V3D1, guardamos tu correo, tu nombre de jugador, tus colores, tu marcador, tus monedas y cosméticos,
             tu presentación y el resultado de cada partida (modo, fecha, puntos y si ganaste). La cuenta es la misma en todos los juegos de V3D1 y funciona con Supabase
           </li>
           <li>

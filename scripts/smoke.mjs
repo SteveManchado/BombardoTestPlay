@@ -43,7 +43,7 @@ class Player {
       for (const ev of m.s.ev ?? []) if (ev.e === 'die') this.fallen.add(ev.slot);
     };
     await new Promise((ok, no) => ((ws.onopen = ok), (ws.onerror = () => no(new Error(`Sin conexión con ${host}`)))));
-    this.send({ t: 'hello', name: this.name, color: 0, mode: this.mode, create: this.create });
+    this.send({ t: 'hello', name: this.name, color: '#d04648', second: '#4a8fe7', mode: this.mode, create: this.create });
   }
   send(m) {
     this.ws.send(JSON.stringify(m));

@@ -6,7 +6,7 @@ import type { ChatMsg, ClientMsg, Mode, RoomView, ServerMsg } from '@bb/engine';
 import { isLocalHost, partyHost } from './config';
 import { accessToken, refreshStats } from './auth';
 import { GameClient, type Fx } from './game/client';
-import { addStats, sessionSecret, type Profile } from './profile';
+import { addStats, loadProfile, sessionSecret, type Profile } from './profile';
 import { buzz, play } from './sound';
 
 const CHAT_KEEP = 40;
@@ -73,7 +73,8 @@ export function useRoom(code: string, profile: Profile | null, mode: Mode, creat
     ws.addEventListener('open', () => {
       setConnected(true);
       known = false;
-      ws.send(JSON.stringify(hello.current));
+      // lo último que elegiste: el nombre se pudo cambiar en la sala
+      ws.send(JSON.stringify({ ...hello.current, ...loadProfile() }));
     });
     ws.addEventListener('close', () => setConnected(false));
     ws.addEventListener('message', (e: MessageEvent) => {

@@ -9,7 +9,7 @@ import { unlockAudio } from '@/lib/sound';
 import { useRoom } from '@/lib/useRoom';
 import { Arena } from './Arena';
 import { Lobby } from './Lobby';
-import { ProfileFields } from './bits';
+import { NameField } from './bits';
 
 /** Al crear una sala, la dirección lleva el modo. Los enlaces para invitar no lo llevan. */
 const MODE_PARAM: Record<string, Mode> = { batalla: 'pvp', guerra: 'war', equipos: 'teams', campana: 'coop' };
@@ -81,7 +81,7 @@ function RoomClient({ code, mode, create }: { code: string; mode: Mode; create: 
           }}
         >
           <h1>Te invitaron a la sala {code}</h1>
-          <ProfileFields value={draft} onChange={setDraft} />
+          <NameField value={draft.name} onChange={(name) => setDraft({ ...draft, name })} />
           <button className="btn main">Entrar a jugar</button>
         </form>
       </main>

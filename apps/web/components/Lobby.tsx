@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { CHAT_MAX, LIVES, TEAM_MAX, enemiesAt, type ItemKind, type Mode, type RoomView, type Settings, type Team, type Theme } from '@bb/engine';
-import { COLORS, TEAMS } from '@/lib/config';
-import { saveProfile, type Profile } from '@/lib/profile';
+import { TEAMS } from '@/lib/config';
+import { legible } from '@/lib/looks';
+import { loadProfile, saveProfile, useSaved } from '@/lib/profile';
 import type { useRoom } from '@/lib/useRoom';
-import { Icon, ProfileFields, SureButton } from './bits';
+import { Icon, NameField, SureButton } from './bits';
 import { Soldier, Title } from './Look';
 import { PlayerDialog } from './Player';
 
@@ -26,7 +27,6 @@ export function Lobby({ conn, room }: { conn: Conn; room: RoomView }) {
   const { send } = conn;
   const me = room.players.find((p) => p.slot === room.you)!;
   const isHost = room.host === room.you;
-  const others = room.players.filter((p) => p.slot !== room.you);
   const teams = room.mode === 'teams';
   const size = (team: Team) => room.players.filter((p) => p.team === team).length;
   const rival: Team = me.team === 1 ? 2 : 1;
@@ -53,16 +53,16 @@ export function Lobby({ conn, room }: { conn: Conn; room: RoomView }) {
   const [name, setName] = useState(me.name);
   const sendName = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(sendName.current), []);
-  const change = (p: Profile) => {
-    setName(p.name);
+  const change = (next: string) => {
+    setName(next);
     clearTimeout(sendName.current);
-    const push = () => {
-      saveProfile(p);
-      send({ t: 'profile', ...p });
-    };
-    if (p.color !== me.color) push();
-    else sendName.current = setTimeout(push, 400);
+    sendName.current = setTimeout(() => {
+      saveProfile({ name: next });
+      send({ t: 'profile', ...loadProfile() });
+    }, 400);
   };
+  const mine = useSaved();
+  const spare = !teams && me.color !== mine.color;
 
   return (
     <main className="lobby">
@@ -86,7 +86,7 @@ export function Lobby({ conn, room }: { conn: Conn; room: RoomView }) {
         <ul className="slots" data-many={room.max > 4}>
           {places.map(({ player: p, team }, i) => {
             const color = team?.color ?? p?.color;
-            const style = { '--c': color === undefined ? undefined : COLORS[color].hex } as React.CSSProperties;
+            const style = { '--c': color && legible(color) } as React.CSSProperties;
             if (!p) {
               return (
                 <li key={i} className="empty" style={style}>
@@ -134,13 +134,8 @@ export function Lobby({ conn, room }: { conn: Conn; room: RoomView }) {
             );
           })}
         </ul>
-        <ProfileFields
-          value={{ name, color: me.color }}
-          onChange={change}
-          taken={others.map((p) => p.color)}
-          disabled={me.ready}
-          uniform={!teams}
-        />
+        <NameField value={name} onChange={change} disabled={me.ready} />
+        {spare && <p className="hint">Alguien ya viste casi de tu color favorito: en esta sala llevas {me.color === mine.second ? 'el secundario' : 'uno que se distinga'}</p>}
         {teams && (
           <button className="btn" disabled={me.ready || room.players.filter((p) => p.team === rival && !p.bot).length >= TEAM_MAX} onClick={() => send({ t: 'team', team: rival })}>
             Pasarme al equipo {TEAMS[rival].name}
@@ -297,7 +292,7 @@ function Chat({ conn }: { conn: Conn }) {
         {conn.chat.map((m) =>
           m.slot ? (
             <li key={m.id}>
-              <strong style={{ color: COLORS[m.color]?.hex }}>{m.name}</strong> {m.text}
+              <strong style={{ color: legible(m.color) }}>{m.name}</strong> {m.text}
             </li>
           ) : (
             <li key={m.id} className="hint">

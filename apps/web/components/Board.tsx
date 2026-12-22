@@ -5,6 +5,7 @@ import { TILE, wornItem, type Look } from '@bb/engine';
 import type { GameClient } from '@/lib/game/client';
 import { T, draw } from '@/lib/game/render';
 import { loadSprites } from '@/lib/game/sprites';
+import { PULL } from '@/lib/looks';
 
 /** El tablero: dibuja la partida en cada fotograma. `onFrame` corre justo antes de dibujar. */
 export function Board({
@@ -15,7 +16,7 @@ export function Board({
   label,
 }: {
   game: GameClient;
-  colorOf: (slot: number) => number;
+  colorOf: (slot: number) => string;
   lookOf?: (slot: number) => Look | undefined;
   onFrame?: (now: number) => void;
   label: string;
@@ -27,10 +28,16 @@ export function Board({
 
   useEffect(() => {
     const ctx = canvas.current!.getContext('2d')!;
+    // El doble de resolución donde la pantalla la aprovecha; en el celular no, por la batería
+    let fine = matchMedia('(pointer: fine)').matches;
+    let pace = 16;
     let raf = 0;
     let stopped = false;
     // las chispas, del color de cada explosión
-    game.sparks = (owner) => wornItem(live.current.lookOf?.(owner), 'fire').ramp?.slice(1, 4);
+    game.sparks = (owner) => {
+      const { key, ramp } = wornItem(live.current.lookOf?.(owner), 'fire');
+      return { colors: ramp?.slice(1, 4), fire: key, pull: PULL[key] };
+    };
     loadSprites().then(
       (sprites) => {
         let last = performance.now();
@@ -44,7 +51,16 @@ export function Board({
           const scene = game.frame(now, step);
           last = now;
           if (!scene) return;
-          const [width, height] = [scene.field.cols * T, scene.field.rows * T];
+          let [width, height] = [scene.field.cols * T, scene.field.rows * T];
+          // si el equipo no da para tanto (menos de 45 cuadros por segundo), se queda en la normal
+          pace += (Math.min(step, 50) - pace) * 0.02;
+          if (pace > 22) fine = false;
+          const need = (ctx.canvas.clientWidth * devicePixelRatio) / width;
+          const k = need > 1 && fine ? 2 : 1;
+          // al reducir, suavizado: si no, se salta filas de píxeles
+          ctx.canvas.style.imageRendering = need > k && fine ? 'pixelated' : 'auto';
+          width *= k;
+          height *= k;
           if (ctx.canvas.width !== width || ctx.canvas.height !== height) Object.assign(ctx.canvas, { width, height });
           // En pantallas estrechas el mapa grande no cabe entero: la vista te sigue
           const hidden = ctx.canvas.clientWidth - ctx.canvas.parentElement!.clientWidth;

@@ -2,13 +2,13 @@
 
 import { useSyncExternalStore } from 'react';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
-import { COLOR_COUNT, NAME_MAX, type Mode, type Outfit } from '@bb/engine';
+import { NAME_MAX, asColors, type Mode, type Outfit } from '@bb/engine';
 import { SUPABASE_KEY, SUPABASE_URL } from './config';
 import { cleanStats, getSaved, onSaved, replaceSaved, resetSaved, toWallet, type Profile, type Saved } from './profile';
 
 // Cuenta V3D1: el registro (Supabase Auth) es el mismo para todos los juegos y cada juego guarda su
-// perfil en su propia tabla. La de aquí es `bombardo_profiles` (nombre, color y marcador). Cada
-// persona solo ve su fila y cambia su nombre y su color: el marcador lo escribe el servidor de las
+// perfil en su propia tabla. La de aquí es `bombardo_profiles` (nombre, colores y marcador). Cada
+// persona solo ve su fila y cambia su nombre y sus colores: el marcador lo escribe el servidor de las
 // partidas (ver supabase/schema.sql).
 
 export const authEnabled = !!(SUPABASE_URL && SUPABASE_KEY);
@@ -51,19 +51,22 @@ async function push() {
   clearTimeout(timer);
   timer = undefined;
   if (!synced) return;
-  const { name, color } = getSaved();
-  const row = { id: synced, username: name.trim().slice(0, NAME_MAX) || null, color, updated_at: new Date().toISOString() };
+  const { name, color, second } = getSaved();
+  const row = { id: synced, username: name.trim().slice(0, NAME_MAX) || null, main_color: color, second_color: second, updated_at: new Date().toISOString() };
   const { error } = await (await supa()).from(TABLE).upsert(row);
   set({ error: error?.message ?? null });
 }
 
 /**
- * El perfil al entrar con una cuenta. El nombre y el color pueden venir de este navegador; el
+ * El perfil al entrar con una cuenta. El nombre y los colores pueden venir de este navegador; el
  * marcador siempre es el de la cuenta, porque lo de un invitado cualquiera podría inventarlo.
  */
 interface Row extends Record<string, unknown> {
   username: string | null;
-  color: number;
+  /** Puesto en la paleta: lo que se guardaba antes de poder elegir cualquier color. */
+  color?: number;
+  main_color?: string | null;
+  second_color?: string | null;
   stats: unknown;
 }
 
@@ -71,7 +74,7 @@ export function mergeSaved(local: Saved, remote: Row | null, user: string): Save
   const stranger = local.account !== null && local.account !== user;
   return {
     name: remote?.username ?? (stranger ? '' : local.name),
-    color: remote && remote.color >= 0 && remote.color < COLOR_COUNT ? remote.color : stranger ? 0 : local.color,
+    ...(remote ? asColors(remote.main_color ?? remote.color, remote.second_color) : stranger ? asColors(null, null) : { color: local.color, second: local.second }),
     stats: cleanStats(remote?.stats),
     account: user,
     wallet: toWallet(remote),
@@ -122,7 +125,7 @@ export interface RankRow {
   uid: string | null;
   username: string;
   tag: string;
-  color: number;
+  color: string;
   equipped: Outfit;
   value: number;
   me: boolean;
@@ -131,7 +134,7 @@ export interface PlayerRow {
   id: string;
   username: string;
   tag: string;
-  color: number;
+  color: string;
   equipped: Outfit;
   stats: unknown;
   bio: string | null;
@@ -147,14 +150,15 @@ export interface PlayerRow {
 export async function fetchRanking(period: 'week' | 'all', metric: string): Promise<RankRow[]> {
   const { data, error } = await (await supa()).rpc('bombardo_ranking', { period, metric });
   if (error) throw error;
-  return data as RankRow[];
+  return data.map((r: RankRow & Pick<Row, 'main_color'>) => ({ ...r, color: asColors(r.main_color ?? r.color, null).color }));
 }
 
 /** La ficha de alguien (null: no existe o la tiene cerrada). */
 export async function fetchPlayer(uid: string): Promise<PlayerRow | null> {
   const { data, error } = await (await supa()).rpc('bombardo_player', { uid });
   if (error) throw error;
-  return (data as PlayerRow[])[0] ?? null;
+  const row = data[0] as (PlayerRow & Pick<Row, 'main_color'>) | undefined;
+  return row ? { ...row, color: asColors(row.main_color ?? row.color, null).color } : null;
 }
 
 /** La sesión, para que el servidor de salas compruebe quién eres (null: invitado). */
@@ -193,7 +197,7 @@ export const accountName = (user: User) =>
     .slice(0, NAME_MAX);
 
 /** Crea el perfil de Bombardo de una cuenta que venía de otro juego. */
-export async function finishSetup(profile: Profile) {
+export async function finishSetup(profile: Partial<Profile>) {
   const { user } = state;
   if (!user || !state.setup) return;
   synced = user.id;

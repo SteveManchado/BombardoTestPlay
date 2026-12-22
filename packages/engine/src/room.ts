@@ -1,4 +1,5 @@
-import { COLOR_COUNT, HOST_IDLE_SECONDS, MIN_MATCH_TICKS, MODES, NAME_MAX, OVER_SECONDS, TEAM_MAX, WATCHERS_MAX } from './constants';
+import { asColors, pickColor, type Colors } from './colors';
+import { HOST_IDLE_SECONDS, MIN_MATCH_TICKS, MODES, NAME_MAX, OVER_SECONDS, TEAM_MAX, WATCHERS_MAX } from './constants';
 import { canEmote, type Look } from './cosmetics';
 import { ITEM_KINDS } from './field';
 import { Match, type MatchResult } from './match';
@@ -14,7 +15,10 @@ export interface Member {
   id: string;
   slot: number;
   name: string;
-  color: number;
+  /** El que lleva en esta sala. */
+  color: string;
+  /** Los que eligió. */
+  colors: Colors;
   team: Team;
   ready: boolean;
   online: boolean;
@@ -31,7 +35,7 @@ export interface Member {
 /** Mira la partida, o espera un puesto. */
 interface Watcher {
   name: unknown;
-  color: unknown;
+  colors: Colors;
   account: string | null;
   look: Look;
   open: boolean;
@@ -122,10 +126,12 @@ export class Room {
    * Entra a la sala, o vuelve a su puesto si ya estaba. Quien la crea elige el modo. Si hay una
    * partida en curso o no quedan puestos, se queda mirando (null) y entra en cuanto se pueda.
    */
-  join(id: string, name: unknown, color: unknown, mode: unknown, create = false): Member | null {
+  join(id: string, name: unknown, colors: Colors, mode: unknown, create = false): Member | null {
     const back = this.member(id);
     if (back) {
       back.online = true;
+      // quizá pasó por su perfil y se cambió el nombre o los colores
+      if (this.phase === 'lobby' && !back.ready) this.dress(back, name, colors);
       return back;
     }
     if (this.watchers.has(id)) return null;
@@ -136,7 +142,7 @@ export class Room {
       this.mode = asMode(mode);
       this.hostId = id;
     }
-    const who = { name, color, ...GUEST };
+    const who = { name, colors, ...GUEST };
     if (this.phase === 'lobby' && this.hasSeat()) return this.seat(id, who);
     if (this.watchers.size >= WATCHERS_MAX) throw new RuleError('La sala está llena');
     this.watchers.set(id, who);
@@ -148,16 +154,16 @@ export class Room {
     return this.humans.length < this.max;
   }
 
-  private seat(id: string, { name, color, ...identity }: Watcher, bot = false): Member {
+  private seat(id: string, { name, colors, ...identity }: Watcher, bot = false): Member {
     const spare = this.members.length >= this.max && this.members.filter((m) => m.bot).at(-1);
     if (spare) this.members = this.members.filter((m) => m !== spare);
     let slot = 1;
     while (this.members.some((m) => m.slot === slot)) slot++;
     const team = this.mode === 'teams' ? this.smallTeam() : 0;
-    const m: Member = { id, slot, name: '', color: -1, team, ready: bot, online: true, goneAt: 0, bot, ...identity };
+    const m: Member = { id, slot, name: '', color: '', colors, team, ready: bot, online: true, goneAt: 0, bot, ...identity };
     this.members.push(m);
     this.members.sort((a, b) => a.slot - b.slot);
-    this.dress(m, name, color);
+    this.dress(m, name, colors);
     return m;
   }
 
@@ -238,19 +244,22 @@ export class Room {
 
   // ----- sala de espera -----
 
-  /** Pone nombre y color; si el color ya lo tiene alguien, da el primero libre. */
-  private dress(m: Member, name: unknown, color: unknown) {
+  /** Pone nombre y color. Los bots se cambian el suyo si se parece al de una persona. */
+  private dress(m: Member, name: unknown, colors: Colors) {
     m.name = cleanText(name, NAME_MAX) || `Jugador ${m.slot}`.slice(0, NAME_MAX);
-    const taken = new Set(this.members.filter((x) => x !== m).map((x) => x.color));
-    const wanted = Number.isInteger(color) && (color as number) >= 0 && (color as number) < COLOR_COUNT ? (color as number) : 0;
-    if (!taken.has(wanted)) m.color = wanted;
-    else if (m.color < 0) m.color = Array.from({ length: COLOR_COUNT }, (_, i) => i).find((i) => !taken.has(i))!;
+    m.colors = colors;
+    const worn = (list: Member[]) => list.filter((x) => x !== m).map((x) => x.color);
+    m.color = pickColor(colors, worn(m.bot ? this.members : this.humans));
+    if (m.bot) return;
+    for (const bot of this.members.filter((x) => x.bot)) {
+      bot.color = pickColor({ color: bot.color, second: bot.color }, this.members.filter((x) => x !== bot).map((x) => x.color));
+    }
   }
 
-  profile(id: string, name: unknown, color: unknown) {
+  profile(id: string, name: unknown, colors: Colors) {
     const m = this.require(id);
     this.requireLobby();
-    this.dress(m, name, color);
+    this.dress(m, name, colors);
   }
 
   /** Listo para empezar o, al terminar una partida, para la revancha. */
@@ -265,7 +274,7 @@ export class Room {
     this.requireLobby();
     if (this.members.length >= this.max) throw new RuleError('No quedan puestos libres');
     const name = BOT_NAMES.find((n) => !this.members.some((m) => m.name === n));
-    this.seat('', { name, color: 0, ...GUEST }, true);
+    this.seat('', { name, colors: asColors(null, null), ...GUEST }, true);
   }
 
   configure(id: string, s: Partial<Settings> | undefined) {

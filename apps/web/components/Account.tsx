@@ -17,7 +17,8 @@ import {
   useAuth,
 } from '@/lib/auth';
 import { saveProfile, useSaved, type Wallet } from '@/lib/profile';
-import { Icon, ProfileFields } from './bits';
+import { Icon, NameField } from './bits';
+import { ColorFields } from './Colors';
 import { PlayerCard, Soldier } from './Look';
 import { Nav, useLoadingAccount } from './Nav';
 import { ShareProfile, usePlayer } from './Player';
@@ -46,7 +47,8 @@ export function Account() {
               <Soldier color={me.color} cheer size={96} />
               <h1>{me.name.trim() || 'Recluta sin nombre'}</h1>
             </header>
-            <ProfileFields value={me} onChange={saveProfile} />
+            <NameField value={me.name} onChange={(name) => saveProfile({ name })} />
+            <ColorFields />
             <dl className="record">
               <Stat icon="battle" label="Batallas" value={s.battles} />
               <Stat icon="trophy" label="Victorias" value={s.wins} />
@@ -88,7 +90,8 @@ function Mine({ wallet }: { wallet: Wallet }) {
       )}
       <section className="panel" aria-label="Editar tu perfil">
         <h2>Editar perfil</h2>
-        <ProfileFields value={me} onChange={saveProfile} />
+        <NameField value={me.name} onChange={(name) => saveProfile({ name })} />
+            <ColorFields />
         <form
           className="join"
           onSubmit={(e) => {
@@ -125,22 +128,22 @@ function Mine({ wallet }: { wallet: Wallet }) {
 function Setup() {
   const { user } = useAuth();
   const me = useSaved();
-  const [draft, setDraft] = useState(() => ({ name: me.name || (user ? accountName(user) : ''), color: me.color }));
+  const [name, setName] = useState(() => me.name || (user ? accountName(user) : ''));
   return (
     <section className="panel" aria-label="Termina tu perfil">
       <header className="who">
-        <Soldier color={draft.color} cheer size={96} />
+        <Soldier color={me.color} cheer size={96} />
         <h1>Termina tu perfil de Bombardo</h1>
       </header>
-      <p>Tu cuenta V3D1 ya existe, así que no hay que registrarse otra vez. Solo elige tu nombre y tu color en este juego</p>
+      <p>Tu cuenta V3D1 ya existe, así que no hay que registrarse otra vez. Solo elige cómo te llamas en este juego. Los colores de tu uniforme los cambias después, aquí mismo</p>
       <form
         className="access"
         onSubmit={(e) => {
           e.preventDefault();
-          void finishSetup({ name: draft.name.trim() || 'Jugador', color: draft.color });
+          void finishSetup({ name: name.trim() || 'Jugador' });
         }}
       >
-        <ProfileFields value={draft} onChange={setDraft} />
+        <NameField value={name} onChange={setName} />
         <button className="btn main">Guardar mi perfil</button>
       </form>
     </section>

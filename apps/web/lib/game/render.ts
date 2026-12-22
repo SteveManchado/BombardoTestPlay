@@ -1,22 +1,22 @@
-import { Cell, FUSE_TICKS, TICK_RATE, TILE, colOf, rowOf, wornItem, type Dir, type Look } from '@bb/engine';
-import { COLORS } from '../config';
+import { Cell, DIRS, FUSE_TICKS, TICK_RATE, TILE, colOf, neighbour, rowOf, wornItem, type Dir, type Look } from '@bb/engine';
 import type { Scene } from './client';
 import {
   DEATH,
   DEBRIS,
   ENEMY_COL,
   ENEMY_ROW,
-  FLAME,
   FUSE,
   FUSE_LAST,
   IDLE,
   ITEM,
   MAP_ROW,
-  SMOKE,
+  STAIN,
   WALK,
   bombNow,
   emoteNow,
+  cellPos,
   fireNow,
+  flamePos,
   heroNow,
   type Pos,
   type Sprites,
@@ -27,19 +27,25 @@ const S = 2;
 export const T = TILE * S;
 /** Cuánto sobresalen los personajes por encima de su casilla. */
 const LIFT = 7;
+/** Tamaño de los trozos que saltan de una explosión. */
+const CHIP = 28;
 /** Giro de los brazos de la explosión, en el orden de DIRS (arriba, abajo, izquierda, derecha). */
-const TURN = [-Math.PI / 2, Math.PI / 2, Math.PI, 0];
+const TURN = [-Math.PI / 2, Math.PI / 2, 0, 0];
 
 export interface DrawOptions {
   you: number;
-  colorOf: (slot: number) => number;
+  colorOf: (slot: number) => string;
   /** Los cosméticos de cada quien. */
   lookOf?: (slot: number) => Look | undefined;
 }
 
 export function draw(ctx: CanvasRenderingContext2D, sprites: Sprites, scene: Scene, now: number, { you, colorOf, lookOf }: DrawOptions) {
   const { bombs, enemies, maps } = sprites;
+  const fireOf = (owner: number) => fireNow(worn(owner, 'fire')) ?? sprites.fire;
   const worn = (slot: number, kind: 'skin' | 'bomb' | 'fire') => wornItem(lookOf?.(slot), kind).key;
+  // el lienzo puede venir ampliado: las medidas de aquí no cambian
+  const zoom = ctx.canvas.width / (scene.field.cols * T);
+  ctx.setTransform(zoom, 0, 0, zoom, 0, 0);
   const hero = (slot: number) => heroNow(worn(slot, 'skin'), colorOf(slot));
   /** Dibuja una casilla de una hoja de 4×4 en coordenadas del motor. */
   const put = (img: HTMLImageElement | HTMLCanvasElement | undefined, [c, r]: Pos, x: number, y: number, flip = false) => {
@@ -47,6 +53,7 @@ export function draw(ctx: CanvasRenderingContext2D, sprites: Sprites, scene: Sce
     const size = img.width / 4;
     const dx = Math.round(x * S);
     const dy = Math.round(y * S);
+    ctx.imageSmoothingEnabled = size > T * zoom;
     if (!flip) return ctx.drawImage(img, c * size, r * size, size, size, dx, dy, T, T);
     ctx.save();
     ctx.translate(dx + T, dy);
@@ -56,7 +63,7 @@ export function draw(ctx: CanvasRenderingContext2D, sprites: Sprites, scene: Sce
   };
   const at = (img: HTMLImageElement | HTMLCanvasElement, pos: Pos, cell: number, dy = 0) => put(img, pos, colOf(cell) * TILE, rowOf(cell) * TILE + dy);
   const row = MAP_ROW[scene.field.theme];
-  ctx.imageSmoothingEnabled = false;
+  ctx.imageSmoothingQuality = 'high';
 
   scene.cells.forEach((cell, i) => {
     if (colOf(i) >= scene.field.cols) return;
@@ -67,6 +74,14 @@ export function draw(ctx: CanvasRenderingContext2D, sprites: Sprites, scene: Sce
     if (p.kind !== 'brick') continue;
     ctx.globalAlpha = Math.min(1, (1 - p.t) * 2);
     at(maps, [3, row], p.cell);
+    ctx.globalAlpha = 1;
+  }
+
+  // Lo que dejó la explosión en el suelo
+  for (const p of scene.puffs) {
+    if (p.kind !== 'stain') continue;
+    ctx.globalAlpha = Math.min(1, (1 - p.t) * 2);
+    at(fireOf(p.owner), STAIN[p.t < 0.7 ? 0 : 1], p.cell);
     ctx.globalAlpha = 1;
   }
 
@@ -82,31 +97,50 @@ export function draw(ctx: CanvasRenderingContext2D, sprites: Sprites, scene: Sce
     const last = b.left < TICK_RATE;
     const dy = last || b.left > FUSE_TICKS - 3 ? -1 : 0;
     const look = bombNow(worn(b.owner, 'bomb'));
+    // se pide ya, para que esté cuando estalle
+    fireNow(worn(b.owner, 'fire'));
     if (look?.cell) shapedBomb(ctx, look.sheet, look.cell, (colOf(b.cell) + 0.5) * T, (rowOf(b.cell) + 1) * T + dy * S, now, last);
     else at(look?.sheet ?? bombs, last ? FUSE_LAST[Math.floor(now / 90) % 2] : FUSE[Math.floor(now / 250) % 2], b.cell, dy);
   }
+  const centers = new Set(scene.flames.filter((f) => f.shape === 0).map((f) => f.cell));
   // Primero los brazos: el centro de cada explosión va encima
   for (const f of [...scene.flames].sort((a, b) => b.shape - a.shape)) {
-    const frame = f.left > 0.35 ? 0 : 1;
-    const fire = fireNow(worn(f.owner, 'fire')) ?? bombs;
+    const fire = fireOf(f.owner);
     if (f.shape === 0) {
-      at(fire, FLAME.center[frame], f.cell);
+      at(fire, flamePos('center', f.left), f.cell);
       continue;
     }
+    const dir = (f.shape - 1) % 4;
+    const size = fire.width / 4;
+    const piece = (part: 'arm' | 'tip', x: number) => {
+      const [c, r] = flamePos(part, f.left);
+      ctx.drawImage(fire, c * size, r * size, size, size, x, -T / 2, T, T);
+    };
     ctx.save();
     ctx.translate((colOf(f.cell) + 0.5) * T, (rowOf(f.cell) + 0.5) * T);
-    ctx.rotate(TURN[(f.shape - 1) % 4]);
-    const [c, r] = (f.shape > 4 ? FLAME.tip : FLAME.arm)[frame];
-    ctx.drawImage(fire, c * T, r * T, T, T, -T / 2, -T / 2, T, T);
+    // hacia la izquierda es el mismo dibujo en espejo: girado quedaría cabeza abajo
+    if (dir === 2) ctx.scale(-1, 1);
+    else ctx.rotate(TURN[dir]);
+    ctx.imageSmoothingEnabled = size > T * zoom;
+    // bajo el centro, medio brazo más: así no queda ningún hueco
+    if (centers.has(neighbour(f.cell, DIRS[dir ^ 1]))) piece('arm', -T);
+    piece(f.shape > 4 ? 'tip' : 'arm', -T / 2);
     ctx.restore();
   }
   for (const p of scene.puffs) {
     ctx.globalAlpha = Math.min(1, (1 - p.t) * 1.6);
     if (p.kind === 'brick') at(bombs, DEBRIS, p.cell, -p.t * 6);
-    else if (p.t > 0.45) at(bombs, SMOKE, p.cell, -(p.t - 0.45) * 16);
   }
   for (const p of scene.particles) {
     ctx.globalAlpha = Math.min(1, p.life * 4);
+    if (p.chip) {
+      const chip = fireNow(p.chip.fire) ?? sprites.fire;
+      const size = chip.width / 4;
+      const [c, r] = cellPos(p.chip.cell);
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(chip, c * size, r * size, size, size, Math.round(p.x * S) - CHIP / 2, Math.round(p.y * S) - CHIP / 2, CHIP, CHIP);
+      continue;
+    }
     ctx.fillStyle = p.color;
     ctx.fillRect(Math.round(p.x * S), Math.round(p.y * S), 6, 6);
   }
@@ -128,7 +162,7 @@ export function draw(ctx: CanvasRenderingContext2D, sprites: Sprites, scene: Sce
       put(enemies, [ENEMY_COL[f.dir], ENEMY_ROW[f.enemy]], f.x, f.y - LIFT - hop, flip);
     } else put(hero(f.slot), heroPose(f.dir, f.moving, now), f.x, f.y - LIFT, flip);
     ctx.globalAlpha = 1;
-    if (f.slot === you) marker(ctx, (f.x + TILE / 2) * S, (f.y - LIFT + bob) * S, COLORS[colorOf(f.slot)]?.hex ?? '#fff');
+    if (f.slot === you) marker(ctx, (f.x + TILE / 2) * S, (f.y - LIFT + bob) * S, colorOf(f.slot));
   }
   for (const e of scene.emotes) bubble(ctx, e.key, (e.x + TILE / 2) * S, (e.y - LIFT) * S, e.t);
   for (const d of scene.deaths) if (d.mine) plusOne(ctx, (d.x + TILE / 2) * S, (d.y - 14 - d.t * 18) * S);
@@ -145,6 +179,7 @@ function shapedBomb(ctx: CanvasRenderingContext2D, img: CanvasImageSource & { wi
   const beat = last ? (Math.floor(now / 90) % 2 ? 1.12 : 0.98) : Math.floor(now / 250) % 2 ? 1.03 : 0.97;
   ctx.save();
   if (last && Math.floor(now / 90) % 2) ctx.filter = 'brightness(1.7)';
+  ctx.imageSmoothingEnabled = true;
   ctx.drawImage(img, c * size, r * size, size, size, Math.round(x - (T * beat) / 2), Math.round(y - T * beat), Math.round(T * beat), Math.round(T * beat));
   ctx.restore();
 }
@@ -158,7 +193,7 @@ function bubble(ctx: CanvasRenderingContext2D, key: string, x: number, y: number
   const half = size / 2 + px * 2;
   const pop = Math.min(1, t * 12);
   // que no se salga del tablero por arriba ni por los lados
-  const cx = Math.max(half, Math.min(ctx.canvas.width - half, Math.round(x)));
+  const cx = Math.max(half, Math.min(ctx.canvas.width / ctx.getTransform().a - half, Math.round(x)));
   const top = Math.max(px, Math.round(y) - half * 2 - px * 3);
   ctx.save();
   ctx.globalAlpha = Math.min(1, (1 - t) * 6);
@@ -171,6 +206,7 @@ function bubble(ctx: CanvasRenderingContext2D, key: string, x: number, y: number
   ctx.fillRect(-half + px, -half + px, half * 2 - px * 2, half * 2 - px * 2);
   ctx.fillRect(-px * 1.5, half - px, px * 3, px * 2);
   const from = art.sheet.width / 4;
+  ctx.imageSmoothingEnabled = true;
   ctx.drawImage(art.sheet, art.cell[0] * from, art.cell[1] * from, from, from, -size / 2, -size / 2, size, size);
   ctx.restore();
 }

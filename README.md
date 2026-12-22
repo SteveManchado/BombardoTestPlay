@@ -87,7 +87,7 @@ Para comprobarlo con una batalla de cuatro y una guerra de ocho: `npm run smoke 
 
 ### Cuenta V3D1 (opcional)
 
-El registro es uno solo para todos los juegos de V3D1 y vive en el proyecto V3D1 de Supabase, junto a ParesPeste. Cada juego guarda su perfil en su propia tabla; la de Bombardo es `bombardo_profiles`. Quien ya tenía cuenta entra con ella y solo elige su nombre y su color
+El registro es uno solo para todos los juegos de V3D1 y vive en el proyecto V3D1 de Supabase, junto a ParesPeste. Cada juego guarda su perfil en su propia tabla; la de Bombardo es `bombardo_profiles`. Quien ya tenía cuenta entra con ella y solo elige su nombre
 
 Sin configurar esto se juega como invitado y el marcador se guarda en el navegador
 
@@ -97,13 +97,13 @@ Sin configurar esto se juega como invitado y el marcador se guarda en el navegad
 
 4. **Resultados:** `npm run results-key` crea el secreto del servidor en Cloudflare e imprime un SQL con su huella; pégalo también en *SQL Editor*
 
-El marcador lo escribe solo el servidor de las partidas, con la función `bombardo_save`: el navegador puede cambiar el nombre y el color, pero no los resultados
+El marcador lo escribe solo el servidor de las partidas, con la función `bombardo_save`: el navegador puede cambiar el nombre y los colores, pero no los resultados
 
 ### Tienda, retos y ranking
 
 El catálogo vive en `packages/engine/src/cosmetics.ts`: objetos, precios, retos, monedas y rangos. Después de cambiarlo, corre `npm run catalog`, pega `supabase/schema.sql` en *SQL Editor* y vuelve a publicar, en ese orden
 
-- Las monedas, las compras y los premios los decide Supabase (`bombardo_buy`, `bombardo_equip`, `bombardo_claim`, `bombardo_checkin`). El navegador solo puede cambiar el nombre, el color, la presentación y si el perfil es público
+- Las monedas, las compras y los premios los decide Supabase (`bombardo_buy`, `bombardo_equip`, `bombardo_claim`, `bombardo_checkin`). El navegador solo puede cambiar el nombre, los colores, la presentación y si el perfil es público
 - Los cosméticos que se ven en la partida los pide el servidor de salas a Supabase, no al jugador
 - Los objetos cuya lámina todavía no existe no aparecen en la web. `python art-src/build.py tienda` convierte las láminas nuevas y los activa
 

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { EmptyRoomError, HOST_IDLE_SECONDS, MIN_MATCH_TICKS, OVER_SECONDS, Room, RuleError, cleanText, type Mode } from './index';
+import { EmptyRoomError, PALETTE, asColors, HOST_IDLE_SECONDS, MIN_MATCH_TICKS, OVER_SECONDS, Room, RuleError, cleanText, type Mode } from './index';
+
+const RED = asColors('#d04648', '#4a8fe7');
 
 function room(n: number, mode: Mode = 'pvp') {
   const r = new Room('ABCDE');
-  for (let i = 1; i <= n; i++) r.join(`s${i}`, `Jug${i}`, 0, mode, true);
+  for (let i = 1; i <= n; i++) r.join(`s${i}`, `Jug${i}`, RED, mode, true);
   return r;
 }
 function playing(n: number, mode: Mode = 'pvp') {
@@ -27,7 +29,7 @@ describe('sala', () => {
     const r = room(4);
     expect(r.members.map((m) => m.slot)).toEqual([1, 2, 3, 4]);
     expect(new Set(r.members.map((m) => m.color)).size).toBe(4);
-    expect(r.join('s5', 'X', 0, 'pvp')).toBeNull();
+    expect(r.join('s5', 'X', RED, 'pvp')).toBeNull();
     expect(r.viewFor('s5')).toMatchObject({ you: 0, watching: 1 });
     r.leave('s2');
     expect(r.member('s5')?.slot).toBe(2);
@@ -37,10 +39,20 @@ describe('sala', () => {
     expect(JSON.stringify(room(2).viewFor('s1'))).not.toMatch(/"s[12]"/);
   });
 
-  it('no deja tomar un color ocupado', () => {
+  it('con un color parecido al de otro, usa el secundario', () => {
     const r = room(2);
-    r.profile('s2', 'Ana', 0);
-    expect(r.member('s2')).toMatchObject({ name: 'Ana', color: 1 });
+    r.profile('s2', 'Ana', RED);
+    expect(r.member('s2')).toMatchObject({ name: 'Ana', color: '#4a8fe7' });
+  });
+
+  it('un bot le cede su color a la persona que llega', () => {
+    const r = room(1);
+    r.addBot('s1');
+    const bot = r.members.find((m) => m.bot)!;
+    r.join('s2', 'Ana', { color: bot.color, second: '#000000' }, 'pvp');
+    expect(r.member('s2')?.color).not.toBe('#000000');
+    expect(PALETTE).toContain(bot.color);
+    expect(new Set(r.members.map((m) => m.color)).size).toBe(3);
   });
 
   it('solo empieza el anfitrión, con dos jugadores o más y todos listos', () => {
@@ -52,7 +64,7 @@ describe('sala', () => {
     expect(() => r.start('s2', 1)).toThrow('anfitrión');
     r.start('s1', 1);
     expect(r.phase).toBe('playing');
-    expect(r.join('s3', 'Tarde', 0, 'pvp')).toBeNull();
+    expect(r.join('s3', 'Tarde', RED, 'pvp')).toBeNull();
     expect(r.viewFor('s3').you).toBe(0);
   });
 
@@ -76,7 +88,7 @@ describe('sala', () => {
     r.start('s1', 1);
     r.offline('s2', 1000);
     expect(r.sweep(5000, 30_000)).toHaveLength(0);
-    expect(r.join('s2', '', 0, 'pvp')?.slot).toBe(2);
+    expect(r.join('s2', '', RED, 'pvp')?.slot).toBe(2);
     r.offline('s2', 6000);
     expect(r.sweep(40_000, 30_000)).toHaveLength(1);
     expect(r.phase).toBe('over');
@@ -99,7 +111,7 @@ describe('sala', () => {
     expect(r.blocked()).toBeNull();
     r.joinTeam('s2', 1);
     expect(r.blocked()).toMatch(/desparejos/);
-    for (const id of ['s5', 's6']) expect(r.join(id, id, 0, 'pvp')?.team).toBe(2);
+    for (const id of ['s5', 's6']) expect(r.join(id, id, RED, 'pvp')?.team).toBe(2);
     r.joinTeam('s4', 1);
     expect(() => r.joinTeam('s5', 1)).toThrow('completo');
   });
@@ -107,8 +119,8 @@ describe('sala', () => {
   it('en la guerra caben 8 con colores distintos, y no se puede bajar a un modo donde no caben', () => {
     const r = room(8, 'war');
     expect(new Set(r.members.map((m) => m.color)).size).toBe(8);
-    for (let i = 9; i <= 16; i++) expect(r.join(`s${i}`, 'X', 0, 'war')).toBeNull();
-    expect(() => r.join('s17', 'X', 0, 'war')).toThrow('llena');
+    for (let i = 9; i <= 16; i++) expect(r.join(`s${i}`, 'X', RED, 'war')).toBeNull();
+    expect(() => r.join('s17', 'X', RED, 'war')).toThrow('llena');
     expect(() => r.setMode('s1', 'pvp')).toThrow('4 jugadores');
     r.setMode('s1', 'teams');
     expect(r.members.filter((m) => m.team === 1)).toHaveLength(4);
@@ -118,7 +130,7 @@ describe('sala', () => {
 describe('nadie se queda atascado', () => {
   it('un código mal escrito no crea una sala', () => {
     const r = new Room('ABCDE');
-    expect(() => r.join('s1', 'Ana', 0, 'pvp')).toThrow(EmptyRoomError);
+    expect(() => r.join('s1', 'Ana', RED, 'pvp')).toThrow(EmptyRoomError);
     expect(r.empty).toBe(true);
   });
 
@@ -128,7 +140,7 @@ describe('nadie se queda atascado', () => {
     expect(() => r.kick('s1', 1)).toThrow(RuleError);
     expect(r.kick('s1', 2).name).toBe('Jug2');
     expect(r.member('s2')).toBeUndefined();
-    expect(() => r.join('s2', 'Jug2', 0, 'pvp', true)).toThrow('te sacó');
+    expect(() => r.join('s2', 'Jug2', RED, 'pvp', true)).toThrow('te sacó');
   });
 
   it('si todos están listos y el anfitrión no responde, hereda otra persona', () => {
@@ -146,7 +158,7 @@ describe('nadie se queda atascado', () => {
 
   it('la revancha empieza cuando todos los presentes la piden, y entra quien miraba', () => {
     const r = playing(2);
-    r.join('s3', 'Tarde', 0, 'pvp');
+    r.join('s3', 'Tarde', RED, 'pvp');
     finish(r);
     expect(r.phase).toBe('over');
     r.ready('s1', true);
@@ -175,7 +187,7 @@ describe('bots', () => {
     for (let i = 0; i < 3; i++) r.addBot('s1');
     expect(() => r.addBot('s1')).toThrow('puestos');
     expect(r.blocked()).toBeNull();
-    r.join('s2', 'Ana', 0, 'pvp');
+    r.join('s2', 'Ana', RED, 'pvp');
     expect(r.members.filter((m) => m.bot)).toHaveLength(2);
     r.kick('s1', r.members.find((m) => m.bot)!.slot);
     r.setMode('s1', 'coop');
@@ -262,8 +274,8 @@ it('los nombres no parten un emoji ni aceptan otra cosa que texto', () => {
 describe('cosméticos', () => {
   it('los demás ven lo que lleva, y su cuenta solo si el perfil es público', () => {
     const r = new Room('ABCDE');
-    r.join('a', 'Ana', 0, 'pvp', true);
-    r.join('b', 'Beto', 1, 'pvp');
+    r.join('a', 'Ana', RED, 'pvp', true);
+    r.join('b', 'Beto', RED, 'pvp');
     r.identify('a', 'cuenta-a', { bomb: 'cobalto' }, true);
     r.identify('b', 'cuenta-b', { fire: 'neon' }, false);
     const [ana, beto] = r.viewFor('b').players;
@@ -274,7 +286,7 @@ describe('cosméticos', () => {
 
   it('solo reacciona con lo que tiene, y durante la partida', () => {
     const r = new Room('ABCDE');
-    r.join('a', 'Ana', 0, 'coop', true);
+    r.join('a', 'Ana', RED, 'coop', true);
     expect(r.emote('a', 'trofeo')).toBeNull();
     r.start('a', 1);
     expect(r.emote('a', 'trofeo')).toBe(1);

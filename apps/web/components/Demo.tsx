@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { ITEM_KINDS, Match, THEMES, TICK_MS } from '@bb/engine';
+import { ITEM_KINDS, Match, PALETTE, THEMES, TICK_MS } from '@bb/engine';
 import { GameClient } from '@/lib/game/client';
 import { Board } from './Board';
 
@@ -37,5 +37,5 @@ export function Demo() {
     }
   };
 
-  return <Board game={game} colorOf={(slot) => slot - 1} onFrame={onFrame} label="Partida de muestra entre cuatro bots" />;
+  return <Board game={game} colorOf={(slot) => PALETTE[slot - 1]} onFrame={onFrame} label="Partida de muestra entre cuatro bots" />;
 }

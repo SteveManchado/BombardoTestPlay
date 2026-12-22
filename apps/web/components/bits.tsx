@@ -1,10 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { COLOR_COUNT, NAME_MAX, type ItemKind } from '@bb/engine';
-import { COLORS } from '@/lib/config';
+import { NAME_MAX, type ItemKind } from '@bb/engine';
 import { ITEM, type Pos } from '@/lib/game/sprites';
-import type { Profile } from '@/lib/profile';
 
 const UI = {
   sound: [0, 0],
@@ -83,48 +81,11 @@ export function SureButton(props: { label: string; ask: string; className: strin
   );
 }
 
-export function ProfileFields({
-  value,
-  onChange,
-  taken = [],
-  disabled = false,
-  uniform = true,
-}: {
-  value: Profile;
-  onChange: (p: Profile) => void;
-  taken?: number[];
-  disabled?: boolean;
-  /** Si se puede elegir color. */
-  uniform?: boolean;
-}) {
+export function NameField({ value, onChange, disabled = false }: { value: string; onChange: (name: string) => void; disabled?: boolean }) {
   return (
-    <fieldset className="profile" disabled={disabled}>
-      <legend className="sr">Tu jugador</legend>
-      <label className="field">
-        Tu nombre
-        <input
-          value={value.name}
-          maxLength={NAME_MAX}
-          autoComplete="nickname"
-          placeholder="Jugador"
-          onChange={(e) => onChange({ name: e.target.value, color: value.color })}
-        />
-      </label>
-      {uniform && (
-        <div className="swatches" role="group" aria-label="Tu color">
-          {COLORS.slice(0, COLOR_COUNT).map((c, i) => (
-            <button
-              key={c.name}
-              type="button"
-              aria-label={c.name}
-              aria-pressed={value.color === i}
-              disabled={taken.includes(i)}
-              style={{ background: c.hex }}
-              onClick={() => onChange({ name: value.name, color: i })}
-            />
-          ))}
-        </div>
-      )}
-    </fieldset>
+    <label className="field">
+      Tu nombre
+      <input value={value} maxLength={NAME_MAX} disabled={disabled} autoComplete="nickname" placeholder="Jugador" onChange={(e) => onChange(e.target.value)} />
+    </label>
   );
 }

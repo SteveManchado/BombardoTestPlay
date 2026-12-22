@@ -92,7 +92,7 @@ export const ITEMS: readonly Item[] = [
     sheet('bombas-2'),
   ),
 
-  // ----- explosiones: el mismo fuego con otros colores -----
+  // ----- explosiones: el fuego de siempre con otros colores -----
   ...make('fire', [
     ['clasica', 'Fuego', 'comun', 'free'],
     ['hielo', 'Fuego helado', 'comun', undefined, '10204a 2a5fc4 56b3f0 b9f0ff ffffff'],
@@ -106,6 +106,25 @@ export const ITEMS: readonly Item[] = [
     ['oro', 'Oro puro', 'legendario', 'goal', '4a2a06 b8780c f2c230 fff08a ffffff'],
     ['eclipse', 'Eclipse', 'legendario', 'goal', 'ffffff ffb02e e0480f 3a1030 07040d'],
   ]),
+  // cada una con su propia hoja animada (ver FLAME_ROW en apps/web/lib/game/sprites.ts); los colores son los de sus chispas
+  ...make(
+    'fire',
+    [
+      ['agua', 'Globo de agua', 'raro', undefined, '123a8c 2f7de0 6cc4f5 d8f6ff ffffff'],
+      ['slime', 'Slime', 'raro', undefined, '1c5a1e 4fae2c 8fe03a dcff8a ffffff'],
+      ['caramelo', 'Caramelo', 'raro', undefined, '8c1f5c f0508c ffc83c 6cd8f0 ffffff'],
+      ['palomitas', 'Palomitas', 'raro', undefined, 'a83220 e8b040 ffe08a fff6d8 ffffff'],
+      ['burbujas', 'Burbujas', 'raro', undefined, '4a5cc0 7cb8f0 d8a8f0 c8f8ff ffffff'],
+      ['confeti', 'Confeti', 'epico', undefined, '7038c0 f04f5c ffc83c 40b8e8 ffffff'],
+      ['flores', 'Flores', 'epico', undefined, 'a02860 f070a8 ffd040 ffc8e0 ffffff'],
+      ['tinta', 'Tinta', 'epico', undefined, '120c28 2c2058 5a3ca0 a080e8 ffffff'],
+      ['cristal', 'Cristal', 'epico', undefined, '20408c 58a0e8 a0e0ff e0fbff ffffff'],
+      ['rayo', 'Tormenta', 'legendario', undefined, '2c1870 5c4cf0 ffe040 fff8b0 ffffff'],
+      ['galaxia', 'Galaxia', 'legendario', undefined, '180c40 6028b0 e050c8 60d0ff ffffff'],
+      ['pixel', 'Error de sistema', 'legendario', undefined, '101028 f030a0 30e0e8 f8f040 ffffff'],
+    ],
+    (key) => [`explosion-${key}`, 0],
+  ),
 
   // ----- reacciones -----
   ...make(

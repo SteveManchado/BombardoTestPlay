@@ -8,6 +8,7 @@ import {
   Room as GameRoom,
   RuleError,
   TICK_MS,
+  asColors,
   cleanText,
   type ChatMsg,
   type ClientMsg,
@@ -99,7 +100,7 @@ export class Room extends Server<Env> {
   }
 
   private notice(text: string) {
-    this.say({ slot: 0, name: '', color: 0, text });
+    this.say({ slot: 0, name: '', color: '', text });
   }
 
   // ----- reloj de la partida -----
@@ -241,7 +242,7 @@ export class Room extends Server<Env> {
     switch (msg.t) {
       case 'hello': {
         const known = !!room.member(id);
-        const me = room.join(id, msg.name, msg.color, msg.mode, msg.create === true);
+        const me = room.join(id, msg.name, asColors(msg.color, msg.second), msg.mode, msg.create === true);
         this.watch();
         this.send(conn, { t: 'chat', msgs: this.chat });
         if (me && !known) this.notice(`${me.name} entró a la sala`);
@@ -290,7 +291,7 @@ export class Room extends Server<Env> {
         return;
       }
       case 'profile':
-        room.profile(id, msg.name, msg.color);
+        room.profile(id, msg.name, asColors(msg.color, msg.second));
         break;
       case 'ready':
         room.ready(id, msg.ready);

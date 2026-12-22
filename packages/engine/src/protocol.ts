@@ -21,7 +21,8 @@ export interface Settings {
 export interface PlayerView {
   slot: number;
   name: string;
-  color: number;
+  /** El que lleva en esta sala (#rrggbb): su favorito, si nadie tiene uno parecido. */
+  color: string;
   ready: boolean;
   online: boolean;
   team: Team;
@@ -56,7 +57,7 @@ export interface ChatMsg {
   /** 0: aviso de la sala. */
   slot: number;
   name: string;
-  color: number;
+  color: string;
   text: string;
 }
 
@@ -125,10 +126,10 @@ export interface TickSnap {
 
 export type ClientMsg =
   /** `create`: abre la sala si no hay nadie. Sin él, un código mal escrito no crea nada. */
-  | { t: 'hello'; name: string; color: number; mode: Mode; create?: boolean }
+  | { t: 'hello'; name: string; color: string; second: string; mode: Mode; create?: boolean }
   /** La sesión V3D1, para que el servidor guarde tus resultados. */
   | { t: 'account'; token: string }
-  | { t: 'profile'; name: string; color: number }
+  | { t: 'profile'; name: string; color: string; second: string }
   | { t: 'ready'; ready: boolean }
   | { t: 'settings'; settings: Partial<Settings> }
   | { t: 'mode'; mode: Mode }

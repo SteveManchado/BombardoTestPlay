@@ -3,49 +3,76 @@
 import { useEffect, useRef } from 'react';
 import { rankOf, wornItem, xpOf, type Item, type Outfit } from '@bb/engine';
 import { cleanStats } from '@/lib/profile';
-import { bombNow, CHEER, FLAME, FUSE, fireNow, heroSheet, IDLE, loadLook, loadSprites } from '@/lib/game/sprites';
-import { hasSheet } from '@/lib/looks';
+import { bombNow, CHEER, FUSE, STAIN, fireNow, flamePos, heroSheet, IDLE, loadLook, loadSprites } from '@/lib/game/sprites';
+import { artUrl, hasSheet } from '@/lib/looks';
 import type { PlayerRow } from '@/lib/auth';
 import { Icon } from './bits';
 
-/** Un lienzo pequeño que se pinta cuando sus dibujos terminan de cargar. */
-function Pixels(props: { of: string; w: number; h?: number; className?: string; style?: React.CSSProperties; paint: (ctx: CanvasRenderingContext2D) => Promise<(() => void) | void> }) {
+/** Un lienzo pequeño, a los píxeles exactos de la pantalla, que se pinta cuando sus dibujos terminan de cargar. */
+function Pixels(props: {
+  of: string;
+  size: number;
+  /** Cuadros de la animación. Con 1, `frame` llega como null: un dibujo quieto. */
+  frames?: number;
+  paint: (ctx: CanvasRenderingContext2D) => Promise<(w: number, frame: number | null) => void>;
+}) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const { w, h = w } = props;
+  const { size, frames = 1 } = props;
   const paint = useRef(props.paint);
   paint.current = props.paint;
   useEffect(() => {
     let gone = false;
+    let timer: ReturnType<typeof setInterval> | undefined;
     const ctx = canvas.current!.getContext('2d')!;
     paint.current(ctx).then(
       (draw) => {
         if (gone) return;
-        ctx.imageSmoothingEnabled = false;
-        ctx.clearRect(0, 0, w, h);
-        draw?.();
+        // el CSS lo achica en algunas pantallas
+        const w = Math.round((ctx.canvas.clientWidth || size) * devicePixelRatio);
+        Object.assign(ctx.canvas, { width: w, height: w });
+        ctx.imageSmoothingQuality = 'high';
+        if (frames === 1 || matchMedia('(prefers-reduced-motion: reduce)').matches) return draw(w, null);
+        let frame = 0;
+        draw(w, 0);
+        timer = setInterval(() => draw(w, (frame = (frame + 1) % frames)), 125);
       },
       () => {},
     );
     return () => {
       gone = true;
+      clearInterval(timer);
     };
-  }, [props.of, w, h]);
-  return <canvas ref={canvas} className={`soldier ${props.className ?? ''}`} width={w} height={h} style={props.style} aria-hidden />;
+  }, [props.of, size, frames]);
+  return <canvas ref={canvas} className="soldier" style={{ width: size, height: size }} aria-hidden />;
+}
+
+type Sheet = HTMLImageElement | HTMLCanvasElement;
+/** Copia un cuadro de una lámina a todo el lienzo. Al ampliar, primero por un número entero: así todos los píxeles miden lo mismo. */
+function fit(ctx: CanvasRenderingContext2D, sheet: Sheet, x: number, y: number, s: number, w: number) {
+  const k = Math.ceil(w / s);
+  if (k > 1) {
+    const big = document.createElement('canvas');
+    big.width = big.height = s * k;
+    const c = big.getContext('2d')!;
+    c.imageSmoothingEnabled = false;
+    c.drawImage(sheet, x, y, s, s, 0, 0, s * k, s * k);
+    [sheet, x, y, s] = [big, 0, 0, s * k];
+  }
+  ctx.drawImage(sheet, x, y, s, s, 0, 0, w, w);
 }
 
 /** El recluta con su uniforme y su color. `bust`: solo la cabeza, para el retrato. */
-export function Soldier(props: { color: number; skin?: string; cheer?: boolean; bust?: boolean; size?: number }) {
+export function Soldier(props: { color: string; skin?: string; cheer?: boolean; bust?: boolean; size?: number }) {
   const { color, skin = 'recluta', cheer = false, bust = false, size = 64 } = props;
-  const w = bust ? 20 : 32;
   return (
     <Pixels
       of={`${skin}/${color}/${cheer}/${bust}`}
-      w={w}
-      style={{ width: size, height: size }}
+      size={size}
       paint={async (ctx) => {
         const hero = await heroSheet(skin, color).catch(() => heroSheet('recluta', color));
         const [x, y] = cheer ? CHEER : IDLE.down;
-        return () => ctx.drawImage(hero, x * 32 + (bust ? 6 : 0), y * 32 + (bust ? 1 : 0), w, w, 0, 0, w, w);
+        const s = hero.width / 4;
+        return (w) => (bust ? fit(ctx, hero, (x + 6 / 32) * s, (y + 1 / 32) * s, (s * 20) / 32, w) : fit(ctx, hero, x * s, y * s, s, w));
       }}
     />
   );
@@ -60,7 +87,7 @@ export function Sprite({ sheet, cell, size }: { sheet: string; cell: number; siz
       style={{
         width: size,
         height: size,
-        backgroundImage: `url('/arte/${sheet}.png')`,
+        backgroundImage: `url('${artUrl(sheet)}')`,
         backgroundSize: size * 4,
         backgroundPosition: `-${(cell % 4) * size}px -${(cell >> 2) * size}px`,
       }}
@@ -72,8 +99,7 @@ function Bomb({ name, size }: { name: string; size: number }) {
   return (
     <Pixels
       of={name}
-      w={64}
-      style={{ width: size, height: size }}
+      size={size}
       paint={async (ctx) => {
         const { bombs } = await loadSprites();
         await loadLook('bomb', name).catch(() => {});
@@ -81,32 +107,48 @@ function Bomb({ name, size }: { name: string; size: number }) {
         const [x, y] = look?.cell ?? FUSE[0];
         const sheet = look?.sheet ?? bombs;
         const s = sheet.width / 4;
-        return () => ctx.drawImage(sheet, x * s, y * s, s, s, 0, 0, 64, 64);
+        return (w) => fit(ctx, sheet, x * s, y * s, s, w);
       }}
     />
   );
 }
 
+/** La explosión entera, de una casilla de alcance. En grande se ve animada, con el mismo ritmo que en la partida. */
 function Fire({ name, size }: { name: string; size: number }) {
   return (
     <Pixels
       of={name}
-      w={192}
-      style={{ width: size, height: size }}
+      size={size}
+      frames={size > 96 ? 12 : 1}
       paint={async (ctx) => {
-        const { bombs } = await loadSprites();
+        const { fire } = await loadSprites();
         await loadLook('fire', name).catch(() => {});
-        const sheet = fireNow(name) ?? bombs;
+        const sheet = fireNow(name) ?? fire;
+        const s = sheet.width / 4;
         const put = ([x, y]: readonly [number, number], turn: number, at: number) => {
           ctx.save();
           ctx.translate(96, 96);
-          ctx.rotate((turn * Math.PI) / 2);
-          ctx.drawImage(sheet, x * 64, y * 64, 64, 64, at * 64 - 32, -32, 64, 64);
+          if (turn === 2) ctx.scale(-1, 1);
+          else ctx.rotate((turn * Math.PI) / 2);
+          ctx.drawImage(sheet, x * s, y * s, s, s, at * 64 - 32, -32, 64, 64);
           ctx.restore();
         };
-        return () => {
-          for (let i = 0; i < 4; i++) put(FLAME.tip[0], i, 1);
-          put(FLAME.center[0], 0, 0);
+        return (w, frame) => {
+          ctx.setTransform(w / 192, 0, 0, w / 192, 0, 0);
+          ctx.clearRect(0, 0, 192, 192);
+          ctx.imageSmoothingEnabled = w / 3 < s;
+          // cuatro cuadros de explosión, la mancha y un respiro. Quieta: el cuadro en que está más llena
+          // en la vitrina los cuatro cuadros duran lo mismo, para que se aprecien
+          const left = frame === null ? 0.7 : ([1, 0.7, 0.3, 0.05][frame] ?? 0);
+          if (left <= 0) {
+            if (frame! < 10) put(STAIN[frame! < 8 ? 0 : 1], 0, 0);
+            return;
+          }
+          for (let i = 0; i < 4; i++) {
+            put(flamePos('arm', left), i, 0.5);
+            put(flamePos('tip', left), i, 1);
+          }
+          put(flamePos('center', left), 0, 0);
         };
       }}
     />
@@ -114,7 +156,7 @@ function Fire({ name, size }: { name: string; size: number }) {
 }
 
 /** El retrato con su marco. */
-export function Avatar({ outfit, color, size = 56 }: { outfit?: Outfit | null; color: number; size?: number }) {
+export function Avatar({ outfit, color, size = 56 }: { outfit?: Outfit | null; color: string; size?: number }) {
   const face = wornItem(outfit, 'face');
   const frame = wornItem(outfit, 'frame');
   const art = frame.art && hasSheet(frame.art[0]) ? frame.art : null;
@@ -135,7 +177,7 @@ export function Avatar({ outfit, color, size = 56 }: { outfit?: Outfit | null; c
 export function cardStyle(item: Item): React.CSSProperties {
   if (item.art && hasSheet(item.art[0])) {
     const [sheet, cell] = item.art;
-    return { background: `url('/arte/${sheet}.webp') ${(cell % 2) * 100}% ${((cell >> 1) / 3) * 100}% / 200% 400%`, imageRendering: 'pixelated' };
+    return { background: `url('${artUrl(sheet)}') ${(cell % 2) * 100}% ${((cell >> 1) / 3) * 100}% / 200% 400%` };
   }
   const [a, b] = item.ramp ?? ['#32304f', '#4a4770'];
   const block = `linear-gradient(135deg, ${b} 25%, transparent 25% 50%, ${b} 50% 75%, transparent 75%)`;
@@ -145,7 +187,7 @@ export function cardStyle(item: Item): React.CSSProperties {
 }
 
 /** Cómo se ve un objeto en la tienda o entre los premios. */
-export function ItemArt({ item, color, outfit, size = 72 }: { item: Item; color: number; outfit?: Outfit; size?: number }) {
+export function ItemArt({ item, color, outfit, size = 72 }: { item: Item; color: string; outfit?: Outfit; size?: number }) {
   switch (item.kind) {
     case 'skin':
       return <Soldier color={color} skin={item.key} size={size} />;

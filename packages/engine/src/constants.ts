@@ -70,4 +70,3 @@ export const MODES: Record<Mode, ModeRules> = {
 export const TEAM_MAX = 4;
 export const NAME_MAX = 10;
 export const CHAT_MAX = 80;
-export const COLOR_COUNT = 8;
