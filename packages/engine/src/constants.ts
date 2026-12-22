@@ -1,3 +1,4 @@
+import type { Brain } from './bots';
 import type { EnemyKind, Mode } from './protocol';
 
 /** Medidas y tiempos del juego. Los tiempos van en «ticks» del motor (30 por segundo). */
@@ -40,11 +41,11 @@ export const SPEED_MAX = 8;
 export const BOT_SPEED = 2.6;
 
 /** Lo que distingue a cada enemigo de la campaña. */
-export const ENEMIES: Record<EnemyKind, { speed: number; range: number; bombs: number }> = {
-  mine: { speed: 2.6, range: 2, bombs: 1 },
-  tank: { speed: 1.9, range: 3, bombs: 1 },
-  robot: { speed: 2.3, range: 2, bombs: 2 },
-  wheel: { speed: 3.4, range: 1, bombs: 1 },
+export const ENEMIES: Record<EnemyKind, { speed: number; range: number; bombs: number; brain: Brain }> = {
+  mine: { speed: 2.6, range: 2, bombs: 1, brain: 'patrol' },
+  tank: { speed: 1.9, range: 3, bombs: 1, brain: 'digger' },
+  robot: { speed: 2.3, range: 2, bombs: 2, brain: 'hunter' },
+  wheel: { speed: 3.4, range: 1, bombs: 1, brain: 'chaser' },
 };
 
 export const RANGE_BASE = 2;

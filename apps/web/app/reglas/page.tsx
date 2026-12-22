@@ -6,10 +6,10 @@ import { Icon } from '@/components/bits';
 export const metadata: Metadata = { title: 'Cómo se juega', description: 'Controles, objetos y modos de juego de Bombardo', alternates: { canonical: '/reglas' } };
 
 const ENEMIES = [
-  ['Mina', 0, 'La más común: ni rápida ni lenta'],
-  ['Tanque', 1, 'Va despacio, pero su fuego llega más lejos'],
-  ['Robot', 2, 'Puede tener dos bombas a la vez'],
-  ['Monociclo', 3, 'El más veloz, con explosiones cortas'],
+  ['Mina', 0, 'Patrulla: va y viene por su pasillo. Apréndete su ruta y espérala'],
+  ['Tanque', 1, 'Va de ladrillo en ladrillo abriendo paso. Es lento, pero su fuego llega más lejos'],
+  ['Robot', 2, 'El listo: te busca, ve venir tus bombas y puede tener dos a la vez'],
+  ['Monociclo', 3, 'Corre directo hacia ti y casi no mira por dónde pisa: déjale una bomba en el camino'],
 ] as const;
 
 export default function Reglas() {
@@ -105,7 +105,8 @@ export default function Reglas() {
         </ul>
         <h2>Bots y marcador</h2>
         <p>
-          Si faltan jugadores, el anfitrión puede sumar bots. Las partidas entre al menos dos personas suman a tu marcador; contra puros bots
+          Si faltan jugadores, el anfitrión puede sumar bots. Juegan con las mismas mañas que los enemigos, y en cada partida hay uno listo
+          como mucho. Las partidas entre al menos dos personas suman a tu marcador; contra puros bots
           son de práctica. Irse a media partida cuenta como derrota
         </p>
         <h2>Monedas y retos</h2>

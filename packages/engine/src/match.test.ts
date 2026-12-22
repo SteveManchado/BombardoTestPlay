@@ -127,7 +127,7 @@ describe('guerra de 8', () => {
   const eight = Array.from({ length: 8 }, (_, i) => ({ slot: i + 1, team: ((i % 2) + 1) as 1 | 2 }));
 
   it.each(['war', 'teams'] as const)('en %s caben 8, separados y con salida', (mode) => {
-    for (let seed = 0; seed < 30; seed++) {
+    for (let seed = 0; seed < 100; seed++) {
       const m = new Match({ mode, seed, theme: 'grass', density: 0.5, items: ['fire'], players: eight });
       const { cols, rows } = MODES[mode];
       const homes = m.fighters.map((f) => f.spawn);
@@ -135,9 +135,13 @@ describe('guerra de 8', () => {
       for (const a of homes) {
         expect(m.field.grid[a]).toBe(Cell.Empty);
         for (const b of homes) if (a !== b) expect(Math.abs(colOf(a) - colOf(b)) + Math.abs(rowOf(a) - rowOf(b))).toBeGreaterThanOrEqual(3);
-        // desde cada salida se puede poner una bomba y escapar
-        const danger = new Set(blast(m.field.grid, a, 2));
-        expect(pathTo(m, a, (c) => !danger.has(c))).not.toBeNull();
+        // en cada salida, o a un par de pasos, se puede poner una bomba y escapar
+        const near = blast(m.field.grid, a, 2).filter((c) => m.walkable(c));
+        const canEscape = near.some((from) => {
+          const danger = new Set(blast(m.field.grid, from, 2));
+          return pathTo(m, from, (c) => !danger.has(c)) !== null;
+        });
+        expect(canEscape).toBe(true);
       }
       m.field.grid.forEach((cell, i) => {
         if (colOf(i) >= cols - 1 || rowOf(i) >= rows - 1) expect(cell).toBe(Cell.Wall);

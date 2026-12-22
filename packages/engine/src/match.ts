@@ -22,7 +22,7 @@ import {
   enemiesAt,
   type ModeRules,
 } from './constants';
-import { thinkBot } from './bots';
+import { ROUTINES, thinkBot, type Brain } from './bots';
 import {
   Cell,
   cellAt,
@@ -74,6 +74,10 @@ export interface Fighter {
   maxBombs: number;
   /** Ticks que un bot espera antes de volver a decidir. */
   rest: number;
+  /** Cómo juega, si es un bot. */
+  brain: Brain;
+  /** Extremos de pasillo a los que ha llegado patrullando. */
+  laps: number;
 }
 
 export interface Bomb {
@@ -175,15 +179,26 @@ export class Match {
       return this.createFighter(p.slot, !!p.bot, spawn, this.mode === 'teams' ? p.team || 1 : this.mode === 'coop' ? 1 : p.slot);
     });
     if (this.mode === 'coop') {
-      const kinds: EnemyKind[] = [];
+      let kinds = shuffled(this.rng, Object.keys(ENEMIES) as EnemyKind[]);
       for (let i = 0; i < enemiesAt(level); i++) {
-        if (!kinds.length) kinds.push(...shuffled(this.rng, Object.keys(ENEMIES) as EnemyKind[]));
+        // Se repiten todos menos el robot: el listo es uno solo
+        if (!kinds.length) kinds = shuffled(this.rng, (Object.keys(ENEMIES) as EnemyKind[]).filter((k) => ENEMIES[k].brain !== 'hunter'));
         const f = this.createFighter(-(i + 1), true, BOT_SPAWNS[i], -1, kinds.pop());
         f.speed = Math.min(ENEMY_TOP_SPEED, f.speed * (1 + 0.06 * (level - 1)));
         this.fighters.push(f);
       }
     }
+    this.assignBrains();
     this.field = this.newField();
+  }
+
+  /** Entre los bots que juegan como personas también hay uno listo como mucho. */
+  private assignBrains() {
+    let brains = shuffled<Brain>(this.rng, ['hunter', ...ROUTINES]);
+    for (const f of this.fighters.filter((x) => x.bot && !x.enemy)) {
+      if (!brains.length) brains = shuffled(this.rng, ROUTINES);
+      f.brain = brains.pop()!;
+    }
   }
 
   private createFighter(slot: number, bot: boolean, spawn: number, team: number, enemy: EnemyKind | null = null): Fighter {
@@ -206,6 +221,8 @@ export class Match {
       score: 0,
       ...this.baseStats(bot, enemy),
       rest: 0,
+      brain: enemy ? ENEMIES[enemy].brain : 'hunter',
+      laps: 0,
     };
   }
 
