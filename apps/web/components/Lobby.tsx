@@ -69,7 +69,7 @@ export function Lobby({ conn, room }: { conn: Conn; room: RoomView }) {
                 </li>
               );
             }
-            const state = !p.online ? 'Reconectando' : p.slot === room.host ? 'Anfitrión' : p.ready ? 'Listo' : 'Preparándose';
+            const state = !p.online ? 'Reconectando' : p.slot === room.host ? 'Anfitrión' : p.ready ? 'Listo' : 'En espera';
             return (
               <li key={i} data-ready={p.ready || p.slot === room.host} style={{ '--c': COLORS[p.color].hex } as React.CSSProperties}>
                 <Soldier color={p.color} cheer={p.ready} size={56} />

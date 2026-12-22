@@ -5,6 +5,8 @@ out
 .vercel
 .env*
 !.env.example
+# solo lleva valores públicos (dirección y clave pública de Supabase)
+!.env.production
 *.log
 .DS_Store
 *.tsbuildinfo
