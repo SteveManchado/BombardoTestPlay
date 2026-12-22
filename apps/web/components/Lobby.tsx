@@ -1,20 +1,20 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { CHAT_MAX, type ItemKind, type Mode, type RoomView, type Settings } from '@bb/engine';
+import { CHAT_MAX, type ItemKind, type Mode, type RoomView, type Settings, type Theme } from '@bb/engine';
 import { COLORS } from '@/lib/config';
 import { saveProfile, type Profile } from '@/lib/profile';
 import type { useRoom } from '@/lib/useRoom';
-import { Icon, ProfileFields } from './bits';
+import { Icon, ProfileFields, Soldier } from './bits';
 
 export type Conn = ReturnType<typeof useRoom>;
 
 const ITEM_NAMES: Record<ItemKind, string> = { fire: 'Fuego', bomb: 'Bomba', speed: 'Velocidad' };
 
+const MAP_NAMES: Record<Theme, string> = { grass: 'Pradera', wood: 'Búnker', desert: 'Desierto', snow: 'Nieve' };
+
 export function Lobby({ conn, room }: { conn: Conn; room: RoomView }) {
   const { send } = conn;
-  const router = useRouter();
   const me = room.players.find((p) => p.slot === room.you)!;
   const isHost = room.host === room.you;
   const others = room.players.filter((p) => p.slot !== room.you);
@@ -51,10 +51,10 @@ export function Lobby({ conn, room }: { conn: Conn; room: RoomView }) {
           className="btn quiet"
           onClick={() => {
             send({ t: 'leave' });
-            router.push('/');
+            location.assign('/');
           }}
         >
-          Salir
+          <Icon kind="exit" /> Salir
         </button>
       </header>
 
@@ -72,11 +72,14 @@ export function Lobby({ conn, room }: { conn: Conn; room: RoomView }) {
             const state = !p.online ? 'Reconectando' : p.slot === room.host ? 'Anfitrión' : p.ready ? 'Listo' : 'Preparándose';
             return (
               <li key={i} data-ready={p.ready || p.slot === room.host} style={{ '--c': COLORS[p.color].hex } as React.CSSProperties}>
+                <Soldier color={p.color} cheer={p.ready} size={56} />
                 <strong>
                   {p.name}
                   {p.slot === room.you && ' (tú)'}
                 </strong>
-                <span>{state}</span>
+                <span>
+                  <Icon kind={!p.online ? 'offline' : p.slot === room.host ? 'host' : p.ready ? 'ready' : 'waiting'} size={24} /> {state}
+                </span>
               </li>
             );
           })}
@@ -117,7 +120,7 @@ function Invite({ code }: { code: string }) {
   };
   return (
     <button className="btn" onClick={share}>
-      {copied ? 'Enlace copiado' : 'Invitar'}
+      <Icon kind="invite" /> {copied ? 'Enlace copiado' : 'Invitar'}
     </button>
   );
 }
@@ -157,7 +160,7 @@ function Options(props: { room: RoomView; isHost: boolean; onMode: (m: Mode) => 
         value={s.theme}
         disabled={locked}
         onPick={(theme) => onChange({ theme })}
-        options={[['random', 'Al azar'], ['grass', 'Pasto'], ['wood', 'Madera']]}
+        options={[['random', 'Al azar'], ...(Object.entries(MAP_NAMES) as [Theme, string][])]}
       />
       <Choice
         label="Cantidad de objetos"
@@ -171,7 +174,7 @@ function Options(props: { room: RoomView; isHost: boolean; onMode: (m: Mode) => 
         <div>
           {(Object.keys(ITEM_NAMES) as ItemKind[]).map((k) => (
             <button key={k} type="button" aria-label={ITEM_NAMES[k]} aria-pressed={s.items.includes(k)} disabled={locked} onClick={() => toggle(k)}>
-              <Icon kind={k} />
+              <Icon kind={k} size={40} />
             </button>
           ))}
         </div>

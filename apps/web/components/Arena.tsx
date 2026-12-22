@@ -5,7 +5,7 @@ import { TICK_RATE, type Dir, type FighterSnap, type RoomView } from '@bb/engine
 import { COLORS } from '@/lib/config';
 import type { GameClient } from '@/lib/game/client';
 import { toggleMuted, useMuted } from '@/lib/sound';
-import { Icon } from './bits';
+import { Icon, Soldier } from './bits';
 import { Board } from './Board';
 import type { Conn } from './Lobby';
 
@@ -110,16 +110,16 @@ export function Arena({ conn, room }: { conn: Conn; room: RoomView }) {
 
       <div className="stats">
         <span title="Bombas a la vez">
-          <Icon kind="bomb" /> {hud?.me?.b ?? 1}
+          <Icon kind="bomb" size={40} /> {hud?.me?.b ?? 1}
         </span>
         <span title="Alcance del fuego">
-          <Icon kind="fire" /> {hud?.me?.r ?? 2}
+          <Icon kind="fire" size={40} /> {hud?.me?.r ?? 2}
         </span>
         <span title="Velocidad">
-          <Icon kind="speed" /> {(hud?.me?.s ?? 4) - 3}
+          <Icon kind="speed" size={40} /> {(hud?.me?.s ?? 4) - 3}
         </span>
-        <button className="btn quiet" aria-pressed={muted} onClick={toggleMuted}>
-          {muted ? 'Activar sonido' : 'Silenciar'}
+        <button className="mute" aria-label="Sonido" aria-pressed={!muted} onClick={toggleMuted}>
+          <Icon kind={muted ? 'muted' : 'sound'} size={40} />
         </button>
       </div>
 
@@ -140,6 +140,7 @@ function Result({ conn, room }: { conn: Conn; room: RoomView }) {
   const r = room.result;
   if (!r) return null;
   const winner = room.players.find((p) => p.slot === r.winner);
+  const heroes = r.winner === 'team' ? room.players : winner ? [winner] : [];
   const title =
     r.winner === 'team'
       ? '¡Campaña superada!'
@@ -152,6 +153,13 @@ function Result({ conn, room }: { conn: Conn; room: RoomView }) {
             : `Ganó ${winner?.name ?? `el jugador ${r.winner}`}`;
   return (
     <div className="veil result" role="status">
+      {heroes.length > 0 && (
+        <div className="heroes">
+          {heroes.map((p) => (
+            <Soldier key={p.slot} color={p.color} cheer size={128} />
+          ))}
+        </div>
+      )}
       <h1>{title}</h1>
       <p>{REASONS[r.reason]}</p>
       {room.host === room.you ? (

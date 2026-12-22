@@ -1,0 +1,197 @@
+'use client';
+
+import Link from 'next/link';
+import { useEffect, useState, type FormEvent } from 'react';
+import { authEnabled, googleEnabled, sendReset, signIn, signInWithGoogle, signOut, signUp, updatePassword, useAuth } from '@/lib/auth';
+import { saveProfile, useSaved } from '@/lib/profile';
+import { Icon, ProfileFields, Soldier } from './bits';
+
+type Note = { text: string; good?: boolean } | null;
+
+export function Account() {
+  const me = useSaved();
+  const s = me.stats;
+  return (
+    <main className="page">
+      <div className="account">
+        <section className="panel" aria-label="Tu perfil">
+          <header className="who">
+            <Soldier color={me.color} cheer size={96} />
+            <h1>{me.name.trim() || 'Recluta sin nombre'}</h1>
+          </header>
+          <ProfileFields value={me} onChange={saveProfile} />
+          <dl className="record">
+            <Stat icon="battle" label="Batallas" value={s.battles} />
+            <Stat icon="trophy" label="Victorias" value={s.wins} />
+            <Stat icon="medals" label="Puntos" value={s.points} />
+            <Stat icon="campaign" label="Campañas superadas" value={`${s.cleared} de ${s.campaigns}`} />
+          </dl>
+        </section>
+        <Access />
+        <Link className="btn" href="/">
+          Volver al inicio
+        </Link>
+      </div>
+    </main>
+  );
+}
+
+function Stat({ icon, label, value }: { icon: React.ComponentProps<typeof Icon>['kind']; label: string; value: React.ReactNode }) {
+  return (
+    <div>
+      <Icon kind={icon} size={40} />
+      <dt>{label}</dt>
+      <dd>{value}</dd>
+    </div>
+  );
+}
+
+function Access() {
+  const { user, ready, error } = useAuth();
+  const [mode, setMode] = useState<'in' | 'up'>('up');
+  const [email, setEmail] = useState('');
+  const [pass, setPass] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<Note>(null);
+  const [resetting, setResetting] = useState(false);
+  const [google, setGoogle] = useState(false);
+
+  useEffect(() => {
+    const query = new URLSearchParams(location.search);
+    setResetting(query.has('reset'));
+    if (query.get('modo') === 'entrar') setMode('in');
+    const failed = query.get('error_description') ?? new URLSearchParams(location.hash.slice(1)).get('error_description');
+    if (failed) setNote({ text: 'El enlace ya no sirve o caducó, pide uno nuevo' });
+    if (authEnabled) void googleEnabled().then(setGoogle);
+  }, []);
+
+  const run = async (action: () => Promise<Note>) => {
+    setBusy(true);
+    setNote(null);
+    setNote(await action().catch(() => ({ text: 'No hay conexión con las cuentas, inténtalo de nuevo' })));
+    setBusy(false);
+  };
+  const fail = (text: string | null): Note => (text ? { text } : null);
+  const message = note && (
+    <p className="note" data-good={!!note.good} role="status">
+      {note.text}
+    </p>
+  );
+
+  if (!authEnabled) {
+    return (
+      <section className="panel">
+        <h2>Juegas como invitado</h2>
+        <p>Tu marcador se guarda en este navegador. Muy pronto podrás crear una cuenta para llevarlo a todas partes</p>
+      </section>
+    );
+  }
+  if (!ready) {
+    return (
+      <section className="panel">
+        <p role="status">Buscando tu sesión…</p>
+      </section>
+    );
+  }
+  if (user) {
+    const change = (e: FormEvent) => {
+      e.preventDefault();
+      void run(async () => {
+        const bad = await updatePassword(pass);
+        if (bad) return { text: bad };
+        setPass('');
+        setResetting(false);
+        history.replaceState(null, '', '/cuenta');
+        return { text: 'Contraseña cambiada', good: true };
+      });
+    };
+    return (
+      <section className="panel">
+        <h2>Tu cuenta</h2>
+        <p>
+          Entraste como <strong className="mail">{user.email}</strong>. Tu nombre, tu color y tus victorias te siguen a cualquier dispositivo
+        </p>
+        {resetting && (
+          <form className="access" onSubmit={change}>
+            <label className="field">
+              Contraseña nueva
+              <input type="password" required minLength={6} autoComplete="new-password" value={pass} onChange={(e) => setPass(e.target.value)} />
+            </label>
+            <button className="btn main" disabled={busy}>
+              Guardar contraseña
+            </button>
+          </form>
+        )}
+        {message}
+        {error && <p className="note">No se pudo guardar tu perfil, se intentará de nuevo con el próximo cambio</p>}
+        <button className="btn" disabled={busy} onClick={() => run(async () => (await signOut(), null))}>
+          Cerrar sesión
+        </button>
+      </section>
+    );
+  }
+
+  const enter = (e: FormEvent) => {
+    e.preventDefault();
+    void run(async () => {
+      if (mode === 'in') return fail(await signIn(email.trim(), pass));
+      const r = await signUp(email.trim(), pass);
+      return r.confirm ? { text: 'Te enviamos un correo: ábrelo para confirmar tu cuenta', good: true } : fail(r.error);
+    });
+  };
+  const forgot = () => {
+    if (!email.trim()) return setNote({ text: 'Escribe tu correo y vuelve a tocar el enlace' });
+    void run(async () => {
+      const bad = await sendReset(email.trim());
+      return bad ? { text: bad } : { text: 'Si ese correo tiene cuenta, te llegará un enlace para cambiar la contraseña', good: true };
+    });
+  };
+  return (
+    <section className="panel">
+      <h2>{mode === 'up' ? 'Crea tu cuenta' : 'Inicia sesión'}</h2>
+      <p>Guarda tus victorias y juega con tu nombre desde cualquier dispositivo. Lo que ya jugaste como invitado se suma</p>
+      <form className="access" onSubmit={enter}>
+        <label className="field">
+          Correo
+          <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        </label>
+        <label className="field">
+          Contraseña
+          <input
+            type="password"
+            required
+            minLength={6}
+            autoComplete={mode === 'in' ? 'current-password' : 'new-password'}
+            value={pass}
+            onChange={(e) => setPass(e.target.value)}
+          />
+        </label>
+        <button className="btn main" disabled={busy}>
+          {busy ? 'Un momento…' : mode === 'up' ? 'Crear cuenta' : 'Iniciar sesión'}
+        </button>
+      </form>
+      {google && (
+        <button className="btn" disabled={busy} onClick={() => run(async () => fail(await signInWithGoogle()))}>
+          Continuar con Google
+        </button>
+      )}
+      {message}
+      <div className="switch">
+        <button
+          className="btn quiet"
+          onClick={() => {
+            setMode(mode === 'up' ? 'in' : 'up');
+            setNote(null);
+          }}
+        >
+          {mode === 'up' ? 'Ya tengo cuenta' : 'Crear una cuenta'}
+        </button>
+        {mode === 'in' && (
+          <button className="btn quiet" disabled={busy} onClick={forgot}>
+            Olvidé mi contraseña
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}

@@ -17,6 +17,8 @@ import {
 interface Env {
   Room: DurableObjectNamespace<Room>;
   ALLOWED_ORIGINS?: string;
+  /** La web ya compilada (apps/web/out). */
+  ASSETS: Fetcher;
 }
 
 /** Tiempo para volver tras un corte antes de perder el puesto. */
@@ -255,15 +257,18 @@ export class Room extends Server<Env> {
 // ------------------------------------------------------------------
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
-    const { pathname } = new URL(req.url);
+    const { host, origin: site, pathname } = new URL(req.url);
     if (pathname.startsWith('/parties/')) {
       if (!/^\/parties\/room\/[A-Z0-9]{5}$/.test(pathname)) return new Response('Sala no válida', { status: 404 });
-      const allowed = (env.ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+      // Solo esta web (y las de ALLOWED_ORIGINS) puede abrir salas desde un navegador
       const origin = req.headers.get('Origin');
-      if (allowed.length && origin && !allowed.includes(origin)) return new Response('Origen no permitido', { status: 403 });
+      const friends = (env.ALLOWED_ORIGINS ?? '').split(',').map((o) => o.trim());
+      if (origin && URL.parse(origin)?.host !== host && !friends.includes(origin)) return new Response('Origen no permitido', { status: 403 });
       const res = await routePartykitRequest(req, env as unknown as Record<string, unknown>);
       if (res) return res;
     }
-    return new Response('Bombardo server 💣', { status: 200 });
+    // Todas las salas son la misma página: ella lee el código de la dirección
+    if (pathname.startsWith('/sala/')) return env.ASSETS.fetch(new Request(`${site}/sala/codigo`, req));
+    return env.ASSETS.fetch(req);
   },
 } satisfies ExportedHandler<Env>;

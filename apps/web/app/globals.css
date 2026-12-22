@@ -29,10 +29,18 @@
 body {
   margin: 0;
   min-height: 100dvh;
-  background: var(--grass) url('/cesped.png') center top / 64px;
-  image-rendering: pixelated;
+  background: var(--grass);
   color: var(--paper);
   font: 16px/1.5 var(--body);
+}
+/* fijo y aparte: así no se mueve al desplazarte ni salta en el celular */
+body::before {
+  content: '';
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  height: 100lvh;
+  background: url('/arte/fondo.webp') center / cover;
 }
 h1,
 h2,
@@ -163,7 +171,13 @@ input::placeholder {
 .icon {
   display: inline-block;
   flex: none;
-  background-image: url('/sprites.png');
+  background-image: url('/arte/iconos.png');
+}
+.icon.item {
+  background-image: url('/arte/bombas.png');
+}
+.soldier {
+  flex: none;
   image-rendering: pixelated;
 }
 .profile {
@@ -282,13 +296,41 @@ input::placeholder {
   text-wrap: pretty;
 }
 .logo {
-  font-size: clamp(84px, 13vw, 150px);
-  line-height: 0.75;
-  margin-block: 12px 18px;
-  color: var(--fire);
-  -webkit-text-stroke: 12px var(--ink);
-  paint-order: stroke fill;
-  filter: drop-shadow(0 6px 0 var(--ink));
+  display: block;
+  width: min(100%, 620px);
+  height: auto;
+  margin-bottom: 14px;
+}
+.modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.modes button {
+  padding: 0 0 10px;
+  border: 0;
+  border-bottom: 4px solid var(--fire-d);
+  background: var(--fire);
+  color: var(--ink);
+  font: 500 14px/1.2 var(--body);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.modes img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.modes strong {
+  display: block;
+  margin: 8px 0 2px;
+  font: 400 30px/1 var(--title);
+}
+.modes button:hover {
+  filter: brightness(1.1);
+}
+.modes button:active {
+  transform: translateY(2px);
 }
 .demo {
   grid-area: demo;
@@ -364,6 +406,73 @@ kbd {
 .loot strong {
   display: block;
 }
+.foe {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  background: url('/arte/enemigos.png') 0 0 / 224px;
+}
+
+/* ----- perfil y cuenta ----- */
+.account {
+  width: min(100%, 520px);
+  display: grid;
+  gap: 16px;
+}
+.account .panel {
+  width: 100%;
+}
+.who {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+.record {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.record div {
+  padding: 10px 12px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 12px;
+  align-items: center;
+  background: var(--ink-2);
+}
+.record .icon {
+  grid-row: span 2;
+}
+.record dt {
+  font-size: 14px;
+  line-height: 1.2;
+  color: var(--muted);
+}
+.record dd {
+  font: 400 28px/1 var(--title);
+}
+.access {
+  display: grid;
+  gap: 12px;
+}
+.mail {
+  overflow-wrap: anywhere;
+}
+.note {
+  padding: 10px 14px;
+  background: var(--red);
+  color: #1d0b10;
+  font-weight: 500;
+}
+.note[data-good='true'] {
+  background: #99e550;
+}
+.switch {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
 
 /* ----- sala de espera ----- */
 .lobby {
@@ -392,17 +501,35 @@ kbd {
   gap: 8px;
 }
 .slots li {
-  min-height: 72px;
-  padding: 10px 12px;
+  min-height: 84px;
+  padding: 8px 10px;
   display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 10px;
   align-content: center;
+  align-items: center;
   background: var(--ink-2);
   border-top: 6px solid var(--c, var(--ink-3));
   font-size: 14px;
   overflow-wrap: anywhere;
 }
+.slots .soldier {
+  grid-row: span 2;
+}
 .slots strong {
+  align-self: end;
   font-size: 16px;
+  line-height: 1.2;
+}
+.slots li > span {
+  align-self: start;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.slots .empty {
+  grid-template-columns: 1fr;
+  justify-items: center;
 }
 .slots li[data-ready='true'] span {
   color: #99e550;
@@ -418,6 +545,7 @@ kbd {
 }
 .choice div {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
 }
 .choice button {
@@ -527,13 +655,16 @@ kbd {
   align-items: center;
   gap: 6px;
 }
-.stats .icon,
-.loot .icon {
-  background-color: #6d69a3;
-}
-.stats .btn {
+.mute {
   margin-left: auto;
-  padding-inline: 0;
+  padding: 4px 8px;
+  border: 0;
+  background: none;
+  line-height: 0;
+  cursor: pointer;
+}
+.heroes {
+  display: flex;
 }
 
 /* controles táctiles */
@@ -609,11 +740,10 @@ kbd {
   touch-action: none;
 }
 .fire::before {
-  /* la bomba (columna 0, fila 2) a 2,5 veces su tamaño */
   content: '';
   width: 80px;
   height: 80px;
-  background: url('/sprites.png') 0 -160px / 560px 400px;
+  background: url('/arte/bombas.png') 0 0 / 320px;
 }
 .fire:active {
   border-bottom-width: 3px;
@@ -634,6 +764,16 @@ kbd {
   }
   .lobby .options {
     grid-area: auto;
+  }
+  .slots li {
+    padding-inline: 6px;
+    column-gap: 6px;
+  }
+  .slots li > span .icon {
+    display: none;
+  }
+  .choice button {
+    flex-basis: 30%;
   }
   .invite h1 {
     grid-column: 1 / -1;

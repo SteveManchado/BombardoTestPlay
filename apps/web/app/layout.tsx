@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Jersey_15, Rubik } from 'next/font/google';
 import { SITE_URL } from '@/lib/config';
+import { AccountSync } from '@/components/AccountSync';
 import './globals.css';
 
 const title = Jersey_15({ subsets: ['latin'], variable: '--font-jersey', weight: '400' });
@@ -14,7 +15,7 @@ const jsonLd = {
   '@type': 'VideoGame',
   name: 'Bombardo',
   url: SITE_URL,
-  image: `${SITE_URL}/opengraph-image.png`,
+  image: `${SITE_URL}/opengraph-image.jpg`,
   description,
   inLanguage: 'es',
   genre: ['Arcade', 'Multijugador'],
@@ -50,7 +51,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />
       </head>
-      <body>{children}</body>
+      <body>
+        <AccountSync />
+        {children}
+      </body>
     </html>
   );
 }

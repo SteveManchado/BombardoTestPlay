@@ -1,5 +1,7 @@
 import {
   Cell,
+  FLAME_TICKS,
+  FUSE_TICKS,
   TICK_MS,
   TILE,
   cellAt,
@@ -8,6 +10,7 @@ import {
   rowOf,
   type ClientMsg,
   type Dir,
+  type EnemyKind,
   type FieldSnap,
   type FighterSnap,
   type TickSnap,
@@ -19,9 +22,11 @@ const KEEP_SNAPS = 30;
 /** Cuánto se muestra tu bomba antes de que el servidor la confirme. */
 const PENDING_BOMB_MS = 600;
 const DEATH_MS = 1300;
+const PUFF_MS = 900;
 
 export interface SceneFighter {
   slot: number;
+  enemy?: EnemyKind;
   x: number;
   y: number;
   dir: Dir;
@@ -30,6 +35,7 @@ export interface SceneFighter {
 }
 export interface Death {
   slot: number;
+  enemy?: EnemyKind;
   x: number;
   y: number;
   /** 0 a 1 */
@@ -43,11 +49,21 @@ export interface Particle {
   life: number;
   color: string;
 }
+/** Lo que queda un momento después de la explosión: el ladrillo roto o el humo. */
+export interface Puff {
+  cell: number;
+  kind: 'brick' | 'smoke';
+  /** 0 a 1 */
+  t: number;
+}
 export interface Scene {
   field: FieldSnap;
   cells: readonly number[];
-  bombs: number[];
-  flames: { cell: number; center: boolean }[];
+  /** `left`: ticks que le quedan a la mecha. */
+  bombs: { cell: number; left: number }[];
+  /** `left`: de 1 (recién encendida) a 0. */
+  flames: { cell: number; shape: number; left: number }[];
+  puffs: Puff[];
   fighters: SceneFighter[];
   deaths: Death[];
   particles: Particle[];
@@ -70,7 +86,8 @@ export class GameClient {
   private held: Dir[] = [];
   private tapped: Dir | null = null;
   private pending: { cell: number; until: number }[] = [];
-  private deaths: { slot: number; x: number; y: number; at: number }[] = [];
+  private deaths: { slot: number; enemy?: EnemyKind; x: number; y: number; at: number }[] = [];
+  private puffs: { cell: number; kind: Puff['kind']; at: number }[] = [];
   private particles: Particle[] = [];
   /** Tu posición adelantada. Sin `synced` se muestra la del servidor hasta volver a coincidir. */
   private local = { from: 0, to: 0, progress: 0, dir: 'down' as Dir, epoch: -1, synced: false };
@@ -89,6 +106,7 @@ export class GameClient {
     this.tapped = null;
     this.pending = [];
     this.deaths = [];
+    this.puffs = [];
     this.particles = [];
     this.local.epoch = -1;
     this.local.synced = false;
@@ -105,19 +123,19 @@ export class GameClient {
     const offset = now - s.n * TICK_MS;
     this.offset = Math.min(offset, Number.isFinite(this.offset) ? this.offset + 0.2 : offset);
 
-    if (s.field) this.updateField(s.field, s.n);
+    if (s.field) this.updateField(s.field, s.n, now);
     for (const ev of s.ev ?? []) {
       if (ev.e === 'pick') this.onFx('item');
       else if (ev.e === 'die') {
         const f = s.f.find((x) => x.i === ev.slot);
-        if (f) this.deaths.push({ slot: ev.slot, x: f.x, y: f.y, at: now });
+        if (f) this.deaths.push({ slot: ev.slot, enemy: f.t, x: f.x, y: f.y, at: now });
         this.onFx(ev.slot === this.you ? 'me-die' : 'die');
       }
     }
     this.syncLocal();
   }
 
-  private updateField(next: FieldSnap, tick: number) {
+  private updateField(next: FieldSnap, tick: number, now: number) {
     const prev = this.field;
     this.field = next;
     const cells = [...next.grid].map(Number);
@@ -128,7 +146,11 @@ export class GameClient {
       const burning = new Set(prev.flames.filter(([, end]) => end > tick).map(([c, end]) => `${c}/${end}`));
       const fresh = next.flames.filter(([c, end]) => !burning.has(`${c}/${end}`));
       if (fresh.length) this.onFx('boom');
-      for (const [cell] of fresh) this.burst(cell, this.cells[cell] === Cell.Brick);
+      for (const [cell, , shape] of fresh) {
+        const brick = this.cells[cell] === Cell.Brick;
+        this.burst(cell, brick);
+        if (brick || shape === 0) this.puffs.push({ cell, kind: brick ? 'brick' : 'smoke', at: now });
+      }
     }
     this.cells = cells;
     const placed = new Set(next.bombs.map(([c]) => c));
@@ -244,6 +266,7 @@ export class GameClient {
     this.walk(Math.min(dt, 100));
     this.pending = this.pending.filter((p) => p.until > now);
     this.deaths = this.deaths.filter((d) => now - d.at < DEATH_MS);
+    this.puffs = this.puffs.filter((p) => now - p.at < PUFF_MS);
     const secs = dt / 1000;
     this.particles = this.particles.filter((p) => {
       p.x += p.vx * secs;
@@ -256,10 +279,14 @@ export class GameClient {
     return {
       field,
       cells: this.cells,
-      bombs: [...field.bombs.map(([c]) => c), ...this.pending.map((p) => p.cell)],
-      flames: field.flames.filter(([, end]) => end > serverTick).map(([cell, , center]) => ({ cell, center: !!center })),
+      bombs: [
+        ...field.bombs.map(([cell, , at]) => ({ cell, left: at - serverTick })),
+        ...this.pending.map((p) => ({ cell: p.cell, left: FUSE_TICKS })),
+      ],
+      flames: field.flames.filter(([, end]) => end > serverTick).map(([cell, end, shape]) => ({ cell, shape, left: (end - serverTick) / FLAME_TICKS })),
+      puffs: this.puffs.map((p) => ({ cell: p.cell, kind: p.kind, t: (now - p.at) / PUFF_MS })),
       fighters: this.fighters(serverTick - DELAY_TICKS),
-      deaths: this.deaths.map((d) => ({ slot: d.slot, x: d.x, y: d.y, t: (now - d.at) / DEATH_MS })),
+      deaths: this.deaths.map((d) => ({ slot: d.slot, enemy: d.enemy, x: d.x, y: d.y, t: (now - d.at) / DEATH_MS })),
       particles: this.particles,
     };
   }
@@ -295,7 +322,7 @@ export class GameClient {
       const jump = !p.a || p.e !== q.e || Math.abs(p.x - q.x) + Math.abs(p.y - q.y) > TILE;
       const t = jump ? 1 : k;
       if (!q.a) continue;
-      out.push({ slot: now.i, x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t, dir: q.d, moving: !!(p.m || q.m), shield });
+      out.push({ slot: now.i, enemy: now.t, x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t, dir: q.d, moving: !!(p.m || q.m), shield });
     }
     return out;
   }

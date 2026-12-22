@@ -1,3 +1,5 @@
+import type { EnemyKind } from './protocol';
+
 /** Medidas y tiempos del juego. Los tiempos van en «ticks» del motor (30 por segundo). */
 export const TICK_RATE = 30;
 export const TICK_MS = 1000 / TICK_RATE;
@@ -23,6 +25,14 @@ export const SPEED_BASE = 4;
 export const SPEED_STEP = 1;
 export const SPEED_MAX = 8;
 export const BOT_SPEED = 2.6;
+
+/** Lo que distingue a cada enemigo de la campaña. */
+export const ENEMIES: Record<EnemyKind, { speed: number; range: number; bombs: number }> = {
+  mine: { speed: 2.6, range: 2, bombs: 1 },
+  tank: { speed: 1.9, range: 3, bombs: 1 },
+  robot: { speed: 2.3, range: 2, bombs: 2 },
+  wheel: { speed: 3.4, range: 1, bombs: 1 },
+};
 
 export const RANGE_BASE = 2;
 export const BOMBS_BASE = 1;

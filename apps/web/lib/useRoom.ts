@@ -3,9 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import PartySocket from 'partysocket';
 import type { ChatMsg, ClientMsg, Mode, RoomView, ServerMsg } from '@bb/engine';
-import { PARTY_HOST, isLocalHost } from './config';
+import { isLocalHost, partyHost } from './config';
 import { GameClient, type Fx } from './game/client';
-import { sessionSecret, type Profile } from './profile';
+import { addStats, sessionSecret, type Profile } from './profile';
 import { buzz, play } from './sound';
 
 const CHAT_KEEP = 40;
@@ -15,6 +15,14 @@ function onFx(fx: Fx) {
     play('die');
     buzz(200);
   } else play(fx);
+}
+
+/** Suma la partida que acaba de terminar a tu marcador. */
+function record({ mode, result, you }: RoomView) {
+  if (!result) return;
+  const points = Math.max(0, result.scores[you] ?? 0);
+  if (mode === 'coop') addStats({ campaigns: 1, cleared: result.winner === 'team' ? 1 : 0, points });
+  else addStats({ battles: 1, wins: result.winner === you ? 1 : 0, points });
 }
 
 /** Conexión con una sala. Entra en cuanto hay perfil y vuelve sola si se corta. */
@@ -37,10 +45,11 @@ export function useRoom(code: string, profile: Profile | null, mode: Mode) {
   if (profile) hello.current = { t: 'hello', ...profile, mode };
 
   useEffect(() => {
-    if (!entering || !PARTY_HOST) return;
+    if (!entering) return;
+    const host = partyHost();
     const ws = new PartySocket({
-      host: PARTY_HOST,
-      protocol: isLocalHost(PARTY_HOST) ? 'ws' : 'wss',
+      host,
+      protocol: isLocalHost(host) ? 'ws' : 'wss',
       party: 'room',
       room: code,
       id: sessionSecret(),
@@ -64,7 +73,10 @@ export function useRoom(code: string, profile: Profile | null, mode: Mode) {
           return game.receive(msg.s, performance.now());
         case 'room':
           if (msg.room.phase === 'playing' && phase !== 'playing') game.reset();
-          if (msg.room.phase === 'over' && phase === 'playing') play('win');
+          if (msg.room.phase === 'over' && phase === 'playing') {
+            play('win');
+            record(msg.room);
+          }
           phase = msg.room.phase;
           game.you = msg.room.you;
           setDenied(null);
@@ -80,7 +92,14 @@ export function useRoom(code: string, profile: Profile | null, mode: Mode) {
           return setError({ id: Date.now(), text: msg.text });
       }
     });
+    // Con «Atrás» el navegador guarda la página viva: sin esto, los demás te seguirían viendo en la sala
+    const hide = () => ws.close();
+    const show = (e: PageTransitionEvent) => e.persisted && ws.reconnect();
+    window.addEventListener('pagehide', hide);
+    window.addEventListener('pageshow', show);
     return () => {
+      window.removeEventListener('pagehide', hide);
+      window.removeEventListener('pageshow', show);
       ws.close();
       socket.current = null;
     };

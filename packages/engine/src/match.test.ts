@@ -10,9 +10,11 @@ import {
   SHIELD_TICKS,
   TILE,
   WIN_SCORE,
+  THEMES,
   blast,
   cellAt,
   createRng,
+  flameCells,
   generateField,
   isWall,
   type Dir,
@@ -70,6 +72,46 @@ describe('mapa', () => {
     expect(cells).not.toContain(cellAt(4, 1));
     expect(cells).toContain(cellAt(1, 6));
     expect(cells).not.toContain(cellAt(1, 0));
+  });
+});
+
+describe('forma de la explosión', () => {
+  it('cada brazo termina en una punta que mira hacia afuera', () => {
+    const m = newMatch();
+    const at = (cell: number) => flameCells(m.field.grid, START, 2).find((f) => f.cell === cell)?.shape;
+    expect(at(START)).toBe(0);
+    expect(at(cellAt(1, 2))).toBe(2); // brazo hacia abajo
+    expect(at(cellAt(1, 3))).toBe(6); // punta hacia abajo
+    expect(at(cellAt(3, 1))).toBe(8); // punta hacia la derecha
+  });
+
+  it('un ladrillo pegado a la bomba recibe la punta', () => {
+    const m = newMatch();
+    m.field.grid[cellAt(2, 1)] = Cell.Brick;
+    expect(flameCells(m.field.grid, START, 3)).toContainEqual({ cell: cellAt(2, 1), shape: 8 });
+  });
+});
+
+describe('enemigos y mapas', () => {
+  it('la campaña trae enemigos distintos y siempre más lentos que tú', () => {
+    for (let seed = 0; seed < 30; seed++) {
+      const m = new Match({ mode: 'coop', seed, theme: 'snow', density: 0, items: [], players: [{ slot: 1 }] });
+      const enemies = m.fighters.filter((f) => f.bot);
+      expect(new Set(enemies.map((f) => f.enemy)).size).toBe(enemies.length);
+      for (const f of enemies) expect(f.speed).toBeLessThan(p(m).speed);
+      expect(m.snapshot().f.filter((f) => f.t)).toHaveLength(enemies.length);
+    }
+  });
+
+  it('al acabarse los ladrillos recorre los cuatro mapas', () => {
+    const m = newMatch();
+    const seen = new Set([m.theme]);
+    for (let i = 0; i < THEMES.length - 1; i++) {
+      m.field.grid = m.field.grid.map((c) => (c === Cell.Brick ? Cell.Empty : c));
+      run(m, 1);
+      seen.add(m.theme);
+    }
+    expect(seen.size).toBe(THEMES.length);
   });
 });
 

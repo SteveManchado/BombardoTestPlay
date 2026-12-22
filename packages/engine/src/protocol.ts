@@ -2,7 +2,10 @@ import type { Dir, ItemKind } from './field';
 import type { MatchResult } from './match';
 
 export type Mode = 'pvp' | 'coop';
-export type Theme = 'grass' | 'wood';
+export const THEMES = ['grass', 'wood', 'desert', 'snow'] as const;
+export type Theme = (typeof THEMES)[number];
+/** Enemigos de la campaña. */
+export type EnemyKind = 'mine' | 'tank' | 'robot' | 'wheel';
 export type Phase = 'lobby' | 'playing' | 'over';
 
 export interface Settings {
@@ -64,6 +67,8 @@ export interface FighterSnap {
   b: number;
   /** época (ver Fighter.epoch) */
   e: number;
+  /** qué enemigo es (solo en la campaña) */
+  t?: EnemyKind;
 }
 
 export interface FieldSnap {
@@ -72,7 +77,8 @@ export interface FieldSnap {
   grid: string;
   items: [cell: number, kind: ItemKind][];
   bombs: [cell: number, owner: number, at: number][];
-  flames: [cell: number, end: number, center: 0 | 1][];
+  /** `shape`: qué trozo de la explosión es (ver FlameCell) */
+  flames: [cell: number, end: number, shape: number][];
 }
 
 export type GameEvent =

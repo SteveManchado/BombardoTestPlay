@@ -1,6 +1,6 @@
 // Prueba de extremo a extremo: cuatro jugadores se conectan a un servidor de salas real y juegan.
 // Uso: npm run smoke            (contra el servidor local, `npm run dev`)
-//      npm run smoke -- HOST    (contra uno publicado, por ejemplo bombardo-server.cuenta.workers.dev)
+//      npm run smoke -- HOST    (contra uno publicado, por ejemplo bombardo.v3d1.com)
 import assert from 'node:assert/strict';
 
 const host = process.argv[2] ?? '127.0.0.1:1998';

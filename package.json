@@ -11,7 +11,8 @@
     "test": "vitest run",
     "smoke": "node scripts/smoke.mjs",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "build": "npm run build -w @bb/web"
+    "build": "npm run build -w @bb/web",
+    "deploy": "npm run deploy -w @bb/server"
   },
   "devDependencies": {
     "concurrently": "^10.1.0",

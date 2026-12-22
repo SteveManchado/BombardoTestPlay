@@ -1,10 +1,32 @@
-import { COLS, Cell, ROWS, TILE, colOf, rowOf } from '@bb/engine';
-import { COLORS, ENEMY_COLOR } from '../config';
+import { COLS, Cell, FUSE_TICKS, ROWS, TICK_RATE, TILE, colOf, rowOf, type Dir } from '@bb/engine';
+import { COLORS } from '../config';
 import type { Scene } from './client';
-import { BOMB, DEATH, FLAME, IDLE, ITEM, SCENERY, WALK, type Sprites } from './sprites';
+import {
+  DEATH,
+  DEBRIS,
+  ENEMY_COL,
+  ENEMY_ROW,
+  FLAME,
+  FUSE,
+  FUSE_LAST,
+  IDLE,
+  ITEM,
+  MAP_ROW,
+  SMOKE,
+  WALK,
+  type Pos,
+  type Sprites,
+} from './sprites';
 
-export const WIDTH = COLS * TILE;
-export const HEIGHT = ROWS * TILE;
+/** El motor mide en casillas de 32; aquí se dibujan a 64, que es la resolución del arte. */
+const S = 2;
+const T = TILE * S;
+export const WIDTH = COLS * T;
+export const HEIGHT = ROWS * T;
+/** Cuánto sobresalen los personajes por encima de su casilla. */
+const LIFT = 7;
+/** Giro de los brazos de la explosión, en el orden de DIRS (arriba, abajo, izquierda, derecha). */
+const TURN = [-Math.PI / 2, Math.PI / 2, Math.PI, 0];
 
 export interface DrawOptions {
   you: number;
@@ -12,62 +34,98 @@ export interface DrawOptions {
 }
 
 export function draw(ctx: CanvasRenderingContext2D, sprites: Sprites, scene: Scene, now: number, { you, colorOf }: DrawOptions) {
-  const put = (img: CanvasImageSource, pos: readonly [number, number], x: number, y: number) =>
-    ctx.drawImage(img, pos[0] * TILE, pos[1] * TILE, TILE, TILE, Math.round(x), Math.round(y), TILE, TILE);
-  const { base } = sprites;
-  const look = SCENERY[scene.field.theme];
+  const { bombs, enemies, maps, hero } = sprites;
+  /** Dibuja una casilla de una hoja de 4×4 en coordenadas del motor. */
+  const put = (img: HTMLImageElement | HTMLCanvasElement, [c, r]: Pos, x: number, y: number, flip = false) => {
+    const size = img.width / 4;
+    const dx = Math.round(x * S);
+    const dy = Math.round(y * S);
+    if (!flip) return ctx.drawImage(img, c * size, r * size, size, size, dx, dy, T, T);
+    ctx.save();
+    ctx.translate(dx + T, dy);
+    ctx.scale(-1, 1);
+    ctx.drawImage(img, c * size, r * size, size, size, 0, 0, T, T);
+    ctx.restore();
+  };
+  const at = (img: HTMLImageElement, pos: Pos, cell: number, dy = 0) => put(img, pos, colOf(cell) * TILE, rowOf(cell) * TILE + dy);
+  const row = MAP_ROW[scene.field.theme];
   ctx.imageSmoothingEnabled = false;
 
-  for (let r = 0; r < ROWS; r++) {
-    for (let c = 0; c < COLS; c++) {
-      const cell = scene.cells[r * COLS + c];
-      const pos = cell === Cell.Wall ? look.wall : cell === Cell.Brick ? look.brick : look.floor;
-      put(base, pos, c * TILE, r * TILE);
-    }
+  scene.cells.forEach((cell, i) => {
+    at(maps, [0, row], i);
+    if (cell !== Cell.Empty) at(maps, [cell === Cell.Wall ? 1 : 2, row], i);
+  });
+  for (const p of scene.puffs) {
+    if (p.kind !== 'brick') continue;
+    ctx.globalAlpha = Math.min(1, (1 - p.t) * 2);
+    at(maps, [3, row], p.cell);
+    ctx.globalAlpha = 1;
   }
-  const bob = Math.sin(now / 160) * 2;
-  for (const [cell, kind] of scene.field.items) put(base, ITEM[kind], colOf(cell) * TILE, rowOf(cell) * TILE + bob);
-  const fuse = BOMB[Math.floor(now / 250) % BOMB.length];
-  for (const cell of scene.bombs) put(base, fuse, colOf(cell) * TILE, rowOf(cell) * TILE);
-  for (const f of scene.flames) {
-    put(base, FLAME[(Math.floor(now / 120) + (f.center ? 0 : 1)) % FLAME.length], colOf(f.cell) * TILE, rowOf(f.cell) * TILE);
+
+  const bob = Math.sin(now / 160) * 1.5;
+  for (const [cell, kind] of scene.field.items) at(bombs, ITEM[kind], cell, bob);
+  for (const b of scene.bombs) {
+    const last = b.left < TICK_RATE;
+    at(bombs, last ? FUSE_LAST[Math.floor(now / 90) % 2] : FUSE[Math.floor(now / 250) % 2], b.cell, last || b.left > FUSE_TICKS - 3 ? -1 : 0);
+  }
+  // Primero los brazos: el centro de cada explosión va encima
+  for (const f of [...scene.flames].sort((a, b) => b.shape - a.shape)) {
+    const frame = f.left > 0.35 ? 0 : 1;
+    if (f.shape === 0) {
+      at(bombs, FLAME.center[frame], f.cell);
+      continue;
+    }
+    ctx.save();
+    ctx.translate((colOf(f.cell) + 0.5) * T, (rowOf(f.cell) + 0.5) * T);
+    ctx.rotate(TURN[(f.shape - 1) % 4]);
+    const [c, r] = (f.shape > 4 ? FLAME.tip : FLAME.arm)[frame];
+    ctx.drawImage(bombs, c * T, r * T, T, T, -T / 2, -T / 2, T, T);
+    ctx.restore();
+  }
+  for (const p of scene.puffs) {
+    ctx.globalAlpha = Math.min(1, (1 - p.t) * 1.6);
+    if (p.kind === 'brick') at(bombs, DEBRIS, p.cell, -p.t * 6);
+    else if (p.t > 0.45) at(bombs, SMOKE, p.cell, -(p.t - 0.45) * 16);
   }
   for (const p of scene.particles) {
     ctx.globalAlpha = Math.min(1, p.life * 4);
     ctx.fillStyle = p.color;
-    ctx.fillRect(Math.round(p.x), Math.round(p.y), 3, 3);
+    ctx.fillRect(Math.round(p.x * S), Math.round(p.y * S), 6, 6);
   }
   ctx.globalAlpha = 1;
 
-  const sheet = (slot: number) => sprites.tinted[slot < 0 ? ENEMY_COLOR : colorOf(slot)] ?? base;
-  for (const d of scene.deaths) put(sheet(d.slot), DEATH[Math.min(DEATH.length - 1, Math.floor(d.t * DEATH.length))], d.x, d.y - 8);
+  for (const d of scene.deaths) {
+    if (d.enemy) {
+      ctx.globalAlpha = Math.min(1, (1 - d.t) * 3);
+      put(enemies, [3, ENEMY_ROW[d.enemy]], d.x, d.y - LIFT);
+      ctx.globalAlpha = 1;
+    } else put(hero[colorOf(d.slot)], DEATH[Math.min(DEATH.length - 1, Math.floor(d.t * 5))], d.x, d.y - LIFT);
+  }
   for (const f of [...scene.fighters].sort((a, b) => a.y - b.y)) {
     if (f.shield) ctx.globalAlpha = Math.floor(now / 90) % 2 ? 0.35 : 0.85;
-    const steps = WALK[f.dir];
-    const pos = f.moving ? steps[Math.floor(now / 130) % steps.length] : IDLE[f.dir];
-    const y = f.y - 8;
-    if (f.dir === 'left') {
-      ctx.save();
-      ctx.translate(Math.round(f.x) + TILE, 0);
-      ctx.scale(-1, 1);
-      put(sheet(f.slot), pos, 0, y);
-      ctx.restore();
-    } else put(sheet(f.slot), pos, f.x, y);
+    const flip = f.dir === 'left';
+    if (f.enemy) {
+      // un solo dibujo por lado: el paso se nota en el rebote
+      const hop = f.moving ? Math.abs(Math.sin(now / 90 + f.slot)) * 2.5 : 0;
+      put(enemies, [ENEMY_COL[f.dir], ENEMY_ROW[f.enemy]], f.x, f.y - LIFT - hop, flip);
+    } else put(hero[colorOf(f.slot)], heroPose(f.dir, f.moving, now), f.x, f.y - LIFT, flip);
     ctx.globalAlpha = 1;
-    if (f.slot === you) marker(ctx, f.x + TILE / 2, y - 4 + bob, COLORS[colorOf(f.slot)]?.hex ?? '#fff');
+    if (f.slot === you) marker(ctx, (f.x + TILE / 2) * S, (f.y - LIFT + bob) * S, COLORS[colorOf(f.slot)]?.hex ?? '#fff');
   }
 }
 
-/** La flecha sobre tu cabeza. */
+function heroPose(dir: Dir, moving: boolean, now: number): Pos {
+  const steps = WALK[dir];
+  return moving ? steps[Math.floor(now / 95) % steps.length] : IDLE[dir];
+}
+
+/** La flecha sobre tu cabeza, hecha de píxeles. */
 function marker(ctx: CanvasRenderingContext2D, x: number, y: number, color: string) {
-  ctx.beginPath();
-  ctx.moveTo(x, y);
-  ctx.lineTo(x - 6, y - 7);
-  ctx.lineTo(x + 6, y - 7);
-  ctx.closePath();
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = '#222034';
-  ctx.stroke();
+  const px = 4;
+  const left = Math.round(x);
+  const top = Math.round(y) - px * 3;
+  ctx.fillStyle = '#222034';
+  for (let i = 0; i < 4; i++) ctx.fillRect(left - px * (4 - i), top + px * i - px, px * (8 - i * 2), px * 2);
   ctx.fillStyle = color;
-  ctx.fill();
+  for (let i = 0; i < 3; i++) ctx.fillRect(left - px * (3 - i), top + px * i, px * (6 - i * 2), px);
 }

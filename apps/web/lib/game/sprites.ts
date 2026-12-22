@@ -1,47 +1,65 @@
-import type { Dir, ItemKind, Theme } from '@bb/engine';
+import type { Dir, EnemyKind, ItemKind, Theme } from '@bb/engine';
 import { COLORS } from '../config';
 
-/** Posición en la hoja (columna, fila); cada dibujo mide 32×32. */
-type Pos = readonly [number, number];
+/** Posición en una hoja de 4×4: [columna, fila]. */
+export type Pos = readonly [number, number];
 
-export const ITEM: Record<ItemKind, Pos> = { fire: [0, 4], bomb: [1, 4], speed: [2, 4] };
-export const SCENERY: Record<Theme, { floor: Pos; wall: Pos; brick: Pos }> = {
-  grass: { floor: [0, 1], wall: [0, 0], brick: [1, 0] },
-  wood: { floor: [1, 1], wall: [2, 0], brick: [6, 4] },
-};
-export const BOMB: readonly Pos[] = [[0, 2], [1, 2]];
-export const FLAME: readonly Pos[] = [[3, 4], [4, 4]];
-export const DEATH: readonly Pos[] = [[6, 2], [3, 3], [4, 3], [5, 3]];
-export const IDLE: Record<Dir, Pos> = { down: [3, 0], up: [3, 2], left: [6, 0], right: [6, 0] };
-const SIDE: readonly Pos[] = [[3, 1], [4, 1], [5, 1]];
-export const WALK: Record<Dir, readonly Pos[]> = {
-  down: [[4, 0], [3, 0], [5, 0]],
-  up: [[4, 2], [3, 2], [5, 2]],
-  left: SIDE,
-  right: SIDE,
-};
+export const ITEM: Record<ItemKind, Pos> = { fire: [0, 3], bomb: [1, 3], speed: [2, 3] };
+export const FUSE: readonly Pos[] = [[0, 0], [1, 0]];
+/** El último segundo antes de estallar. */
+export const FUSE_LAST: readonly Pos[] = [[2, 0], [3, 0]];
+/** Cada trozo de la explosión, encendido y apagándose. Los brazos están dibujados hacia la derecha. */
+export const FLAME = {
+  center: [[0, 1], [1, 1]],
+  arm: [[2, 1], [3, 1]],
+  tip: [[0, 2], [1, 2]],
+} as const satisfies Record<string, readonly [Pos, Pos]>;
+export const SMOKE: Pos = [2, 2];
+export const DEBRIS: Pos = [3, 2];
+
+/** Fila de cada mapa: suelo, muro, ladrillo y ladrillo roto. */
+export const MAP_ROW: Record<Theme, number> = { grass: 0, wood: 1, desert: 2, snow: 3 };
+/** Fila de cada enemigo: de frente, de espaldas, de lado y destruido. */
+export const ENEMY_ROW: Record<EnemyKind, number> = { mine: 0, tank: 1, robot: 2, wheel: 3 };
+export const ENEMY_COL: Record<Dir, number> = { down: 0, up: 1, right: 2, left: 2 };
+
+export const DEATH: readonly Pos[] = [[0, 3], [1, 3], [2, 3], [3, 3]];
+export const CHEER: Pos = [3, 0];
+const walk = (row: number): readonly Pos[] => [[1, row], [0, row], [2, row], [0, row]];
+export const IDLE: Record<Dir, Pos> = { down: [0, 0], up: [0, 1], left: [0, 2], right: [0, 2] };
+export const WALK: Record<Dir, readonly Pos[]> = { down: walk(0), up: walk(1), left: walk(2), right: walk(2) };
 
 export interface Sprites {
-  base: HTMLImageElement;
-  /** La misma hoja con el muñeco pintado de cada color. */
-  tinted: HTMLCanvasElement[];
+  bombs: HTMLImageElement;
+  enemies: HTMLImageElement;
+  maps: HTMLImageElement;
+  /** El recluta con el uniforme de cada color. */
+  hero: HTMLCanvasElement[];
+}
+
+function load(name: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error(`No se pudo cargar ${name}`));
+    img.src = `/arte/${name}.png`;
+  });
 }
 
 let loading: Promise<Sprites> | null = null;
 
 export function loadSprites(): Promise<Sprites> {
-  return (loading ??= new Promise((resolve, reject) => {
-    const base = new Image();
-    base.onload = () => resolve({ base, tinted: COLORS.map((c) => tint(base, c.hex)) });
-    base.onerror = () => {
-      loading = null;
-      reject(new Error('No se pudieron cargar los dibujos'));
-    };
-    base.src = '/sprites.png';
+  loading ??= Promise.all(['bombas', 'enemigos', 'mapas', 'recluta'].map(load)).then(([bombs, enemies, maps, hero]) => ({
+    bombs,
+    enemies,
+    maps,
+    hero: COLORS.map((c) => tint(hero, c.hex)),
   }));
+  loading.catch(() => (loading = null));
+  return loading;
 }
 
-/** Cambia los rojos del muñeco por otro color, respetando luces y sombras. */
+/** Cambia los rojos del uniforme por otro color, respetando luces y sombras. */
 function tint(img: HTMLImageElement, hex: string): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = img.width;
@@ -54,7 +72,8 @@ function tint(img: HTMLImageElement, hex: string): HTMLCanvasElement {
   for (let i = 0; i < px.length; i += 4) {
     const r = px[i];
     if (!px[i + 3] || r <= px[i + 1] * 1.5 || r <= px[i + 2] * 1.5) continue;
-    for (let k = 0; k < 3; k++) px[i + k] = Math.min(255, (rgb[k] * r) / 172);
+    // 190: el rojo medio del dibujo queda justo en el color elegido
+    for (let k = 0; k < 3; k++) px[i + k] = Math.min(255, (rgb[k] * r) / 190);
   }
   ctx.putImageData(data, 0, 0);
   return canvas;

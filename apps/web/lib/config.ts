@@ -2,11 +2,12 @@ import { COLOR_COUNT } from '@bb/engine';
 
 // Valores públicos (no son secretos). Se configuran con las variables de .env.example
 const isProd = process.env.NODE_ENV === 'production';
-/** Servidor de salas, sin https://. Vacío en producción hasta que se publique el Worker. */
-export const PARTY_HOST = process.env.NEXT_PUBLIC_PARTY_HOST || (isProd ? '' : '127.0.0.1:1998');
-const vercelUrl = process.env.NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL;
-export const SITE_URL =
-  process.env.NEXT_PUBLIC_SITE_URL || (isProd && vercelUrl ? `https://${vercelUrl}` : 'http://localhost:3010');
+/** Servidor de salas, sin https://. En producción es la misma dirección que la web. */
+export const partyHost = () => process.env.NEXT_PUBLIC_PARTY_HOST || (isProd ? location.host : '127.0.0.1:1998');
+export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || (isProd ? 'https://bombardo.v3d1.com' : 'http://localhost:3010');
+/** Cuentas (Supabase → Project Settings → API). Vacío: sin cuentas, todos juegan como invitados. */
+export const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
+export const SUPABASE_KEY = process.env.NEXT_PUBLIC_SUPABASE_KEY || '';
 export const REPO_URL = 'https://github.com/SteveManchado/BombardoTestPlay';
 
 export function isLocalHost(host: string) {

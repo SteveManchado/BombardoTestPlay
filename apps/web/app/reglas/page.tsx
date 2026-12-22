@@ -5,13 +5,20 @@ import { Icon } from '@/components/bits';
 
 export const metadata: Metadata = { title: 'Cómo se juega', description: 'Controles, objetos y modos de juego de Bombardo' };
 
+const ENEMIES = [
+  ['Mina', 0, 'La más común: ni rápida ni lenta'],
+  ['Tanque', 1, 'Va despacio, pero su fuego llega más lejos'],
+  ['Robot', 2, 'Puede tener dos bombas a la vez'],
+  ['Monociclo', 3, 'El más veloz, con explosiones cortas'],
+] as const;
+
 export default function Reglas() {
   return (
     <main className="page">
       <article className="panel prose">
         <h1>Cómo se juega</h1>
         <p>
-          Pon bombas para romper ladrillos, recoge lo que esconden y atrapa a tus rivales en la explosión. Cada bomba tarda 3 segundos en
+          Pon bombas para abrirte paso, recoge lo que esconden y atrapa a tus rivales en la explosión. Cada bomba tarda 3 segundos en
           estallar y enciende a las que alcance
         </p>
 
@@ -32,19 +39,19 @@ export default function Reglas() {
         <h2>Objetos</h2>
         <ul className="loot">
           <li>
-            <Icon kind="fire" size={32} />
+            <Icon kind="fire" size={48} />
             <span>
               <strong>Fuego</strong> Tus explosiones llegan una casilla más lejos
             </span>
           </li>
           <li>
-            <Icon kind="bomb" size={32} />
+            <Icon kind="bomb" size={48} />
             <span>
               <strong>Bomba</strong> Puedes tener una bomba más a la vez
             </span>
           </li>
           <li>
-            <Icon kind="speed" size={32} />
+            <Icon kind="speed" size={48} />
             <span>
               <strong>Velocidad</strong> Corres más rápido
             </span>
@@ -63,6 +70,16 @@ export default function Reglas() {
           Acaben con los {COOP_BOTS} enemigos antes de que se cumplan 2 minutos. Se pierde si no queda ningún jugador en pie, y las bombas
           de tu compañero también queman
         </p>
+        <ul className="loot">
+          {ENEMIES.map(([name, row, text]) => (
+            <li key={name}>
+              <span className="foe" style={{ backgroundPosition: `0 ${row * -56}px` }} aria-hidden />
+              <span>
+                <strong>{name}</strong> {text}
+              </span>
+            </li>
+          ))}
+        </ul>
         <Link className="btn main" href="/">
           Ir a jugar
         </Link>

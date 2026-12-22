@@ -1,18 +1,18 @@
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
-import { RoomClient } from '@/components/RoomClient';
-import { CODE_LENGTH, normalizeCode } from '@/lib/config';
+import { RoomPage } from '@/components/RoomClient';
 
-type Props = { params: Promise<{ code: string }>; searchParams: Promise<{ modo?: string }> };
+export const metadata: Metadata = {
+  title: 'Sala de juego',
+  robots: { index: false },
+  openGraph: { title: '¡Te esperan en Bombardo!', description: 'Toca el enlace para entrar a la sala y jugar' },
+};
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const code = normalizeCode((await params).code);
-  const title = `Sala ${code}`;
-  return { title, robots: { index: false }, openGraph: { title: `¡Te esperan en Bombardo! ${title}` } };
-}
+/**
+ * La web se publica como archivos estáticos, así que existe una sola página para todas las salas:
+ * el servidor la entrega en /sala/LO-QUE-SEA y ella lee el código de la dirección.
+ */
+export const generateStaticParams = () => [{ code: 'codigo' }];
 
-export default async function SalaPage({ params, searchParams }: Props) {
-  const code = normalizeCode((await params).code);
-  if (code.length !== CODE_LENGTH) notFound();
-  return <RoomClient code={code} mode={(await searchParams).modo === 'campana' ? 'coop' : 'pvp'} />;
+export default function SalaPage() {
+  return <RoomPage />;
 }

@@ -1,19 +1,21 @@
 # Bombardo · real-time multiplayer bomb arcade
 
-TypeScript · Cloudflare Workers + Durable Objects · Next.js · HTML5 Canvas
+**Play: [bombardo.v3d1.com](https://bombardo.v3d1.com)** · TypeScript · Cloudflare Workers + Durable Objects · Next.js · HTML5 Canvas · Supabase
 
 Drop bombs, break bricks and catch your friends in the blast. Up to 4 players per room, on phone or desktop, nothing to install
 
 - **Authoritative server:** the room simulates the match at 30 ticks per second and validates every step and bomb, so nobody can cheat by editing the client. Items hidden under bricks are never sent
 - **Client-side prediction:** your player moves instantly and still ends up exactly where the server says, tested with simulated lag and jitter
 - **Shared rules engine:** a pure TypeScript package with tests, used by the server, the web client and the bot match on the home page
-- **Monorepo:** `packages/engine`, `apps/server` (Cloudflare), `apps/web` (Next.js on Vercel)
+- **Monorepo:** `packages/engine`, `apps/server` (Cloudflare), `apps/web` (Next.js static export). A single Worker serves both the site and the rooms
 
 > Documentación completa en español abajo
 
 ---
 
 # 💣 Bombardo
+
+![Cuatro reclutas corren delante de una explosión](apps/web/app/opengraph-image.jpg)
 
 Juego de bombas multijugador por salas: crea una, comparte el enlace y que gane quien mejor corra
 
@@ -24,6 +26,8 @@ Juego de bombas multijugador por salas: crea una, comparte el enlace y que gane 
 | Batalla | 2 a 4 | Primero en llegar a 3 puntos, o quien más tenga a los 2 minutos |
 | Campaña | 1 o 2 | Acabar con los 3 enemigos antes de 2 minutos |
 
+Hay cuatro mapas (pradera, búnker, desierto y nieve) y cuatro enemigos en la campaña: mina, tanque, robot y monociclo
+
 **Controles:** flechas o `WASD` para moverte y `Espacio` para la bomba. En el celular, cruceta y botón en pantalla
 
 ## Estructura
@@ -31,9 +35,10 @@ Juego de bombas multijugador por salas: crea una, comparte el enlace y que gane 
 | Carpeta | Qué es | Dónde corre |
 |---|---|---|
 | `packages/engine` | Reglas del juego, bots y sala (TypeScript puro) + pruebas | Lo usan la web y el servidor |
-| `apps/server` | Salas en tiempo real (Cloudflare Workers + Durable Objects, `partyserver`) | Cloudflare |
-| `apps/web` | Web (Next.js): portada, sala, partida y reglas | Vercel |
-| `art-src` | Hoja de dibujos original y el script que genera iconos y fondos | Tu equipo |
+| `apps/server` | Salas en tiempo real (Cloudflare Workers + Durable Objects, `partyserver`). También entrega la web | Cloudflare |
+| `apps/web` | Web (Next.js): portada, sala, partida, perfil y reglas. Se compila a archivos estáticos | Cloudflare, en el mismo Worker |
+| `supabase` | Tabla y permisos de las cuentas | Supabase |
+| `art-src` | El script que convierte las láminas en las hojas del juego, los iconos y los fondos | Tu equipo |
 
 ### Cómo viaja una partida
 
@@ -65,27 +70,25 @@ Para jugar contra ti, abre la misma sala en dos pestañas: cada una es un jugado
 
 ## Despliegue
 
-### 1. Servidor de salas → Cloudflare
+Todo va en un solo Worker de Cloudflare. El dominio está en `apps/server/wrangler.toml`; Cloudflare crea el DNS y el certificado
 
 ```powershell
-cd apps/server
 npx wrangler login
-npx wrangler deploy
+npm run deploy
 ```
 
-Te dará una dirección tipo `bombardo-server.TU-CUENTA.workers.dev`. Compruébala desde la raíz con `npm run smoke -- bombardo-server.TU-CUENTA.workers.dev`
+Para comprobarlo con cuatro jugadores de prueba: `npm run smoke -- bombardo.v3d1.com`
 
-### 2. Web → Vercel
+### Cuentas (opcional)
 
-1. *Add New Project* → importa el repositorio
-2. **Root Directory:** `apps/web`
-3. Variables de entorno:
-   - `NEXT_PUBLIC_PARTY_HOST` = la dirección del paso 1, sin `https://`
-   - `NEXT_PUBLIC_SITE_URL` = la dirección final de la web, con `https://`
+Sin esto se juega como invitado y el marcador se guarda en el navegador
 
-### 3. Cerrar el servidor a otras webs
+1. Crea un proyecto en [Supabase](https://supabase.com)
+2. **SQL Editor:** pega `supabase/schema.sql` y pulsa *Run*
+3. **Authentication → URL Configuration:** *Site URL* `https://bombardo.v3d1.com` y *Redirect URLs* `https://bombardo.v3d1.com/**`
+4. Copia la dirección del proyecto y la clave pública (*publishable*) en `apps/web/.env.production`, con los nombres de `.env.example`, y vuelve a publicar
 
-En `apps/server/wrangler.toml` pon `ALLOWED_ORIGINS = "https://tu-web.com"` y vuelve a desplegar
+La clave pública puede verse: los permisos de la tabla hacen que cada persona solo acceda a su perfil. La clave secreta (`service_role`) no se usa y no debe ponerse aquí
 
 ## Licencia
 

@@ -1,7 +1,7 @@
 import { COLOR_COUNT, MAX_PLAYERS, NAME_MAX } from './constants';
 import { ITEM_KINDS } from './field';
 import { Match } from './match';
-import type { Mode, Phase, RoomView, Settings } from './protocol';
+import { THEMES, type Mode, type Phase, type RoomView, type Settings } from './protocol';
 
 /** Algo que el jugador no puede hacer ahora. El texto se le muestra tal cual. */
 export class RuleError extends Error {}
@@ -143,7 +143,7 @@ export class Room {
   configure(id: string, s: Partial<Settings> | undefined) {
     this.requireHost(id);
     this.requireLobby();
-    if (s?.theme === 'grass' || s?.theme === 'wood' || s?.theme === 'random') this.settings.theme = s.theme;
+    if (s?.theme === 'random' || THEMES.some((t) => t === s?.theme)) this.settings.theme = s!.theme!;
     if (s && DENSITIES.includes(s.density as number)) this.settings.density = s.density!;
     if (Array.isArray(s?.items)) this.settings.items = ITEM_KINDS.filter((k) => s.items!.includes(k));
   }
@@ -174,7 +174,7 @@ export class Room {
     this.match = new Match({
       mode: this.mode,
       seed,
-      theme: theme === 'random' ? (seed % 2 ? 'grass' : 'wood') : theme,
+      theme: theme === 'random' ? THEMES[seed % THEMES.length] : theme,
       density,
       items,
       players: this.members.map((m) => ({ slot: m.slot })),

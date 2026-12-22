@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { ITEM_KINDS, Match, TICK_MS } from '@bb/engine';
+import { ITEM_KINDS, Match, THEMES, TICK_MS } from '@bb/engine';
 import { GameClient } from '@/lib/game/client';
 import { Board } from './Board';
 
@@ -10,7 +10,7 @@ function newMatch() {
   return new Match({
     mode: 'pvp',
     seed,
-    theme: seed % 2 ? 'grass' : 'wood',
+    theme: THEMES[seed % THEMES.length],
     density: 0.5,
     items: ITEM_KINDS,
     players: [1, 2, 3, 4].map((slot) => ({ slot, bot: true })),

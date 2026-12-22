@@ -1,34 +1,32 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { authEnabled, useAuth } from '@/lib/auth';
 import { CODE_LENGTH, REPO_URL, newRoomCode, normalizeCode } from '@/lib/config';
-import { loadProfile, saveProfile, type Profile } from '@/lib/profile';
+import { saveProfile, useSaved } from '@/lib/profile';
 import { ProfileFields } from './bits';
 import { Demo } from './Demo';
 
 export function Home() {
-  const router = useRouter();
-  const [profile, setProfile] = useState<Profile>({ name: '', color: 0 });
+  const profile = useSaved();
+  const { user, ready } = useAuth();
   const [code, setCode] = useState('');
-  useEffect(() => setProfile(loadProfile()), []);
 
-  const change = (p: Profile) => {
-    setProfile(p);
-    saveProfile(p);
-  };
   const go = (path: string) => {
     // aunque no escribas nada, ya elegiste jugar así: la sala no te lo vuelve a preguntar
-    if (!profile.name.trim()) change({ ...profile, name: 'Jugador' });
-    router.push(path);
+    if (!profile.name.trim()) saveProfile({ name: 'Jugador', color: profile.color });
+    // carga completa: todas las salas son la misma página estática y leen el código de la dirección
+    location.assign(path);
   };
 
   return (
     <main className="home">
       <header>
-        <h1 className="logo">Bombardo</h1>
-        <p>Pon la bomba, corre y que el fuego alcance a tus amigos. Hasta 4 jugadores, sin instalar nada</p>
+        <h1>
+          <img className="logo" src="/arte/logo.webp" width={960} height={235} alt="Bombardo" />
+        </h1>
+        <p>Guerra de bombas para 2 a 4 amigos, en el navegador y sin instalar nada</p>
       </header>
 
       <div className="stage demo">
@@ -36,15 +34,19 @@ export function Home() {
       </div>
 
       <section className="panel play" aria-label="Jugar">
-        <ProfileFields value={profile} onChange={change} />
-        <button className="btn main" onClick={() => go(`/sala/${newRoomCode()}`)}>
-          Crear batalla
-          <small>2 a 4 jugadores</small>
-        </button>
-        <button className="btn" onClick={() => go(`/sala/${newRoomCode()}?modo=campana`)}>
-          Campaña contra bots
-          <small>1 o 2 jugadores</small>
-        </button>
+        <ProfileFields value={profile} onChange={saveProfile} />
+        <div className="modes">
+          <button onClick={() => go(`/sala/${newRoomCode()}`)}>
+            <img src="/arte/modo-batalla.webp" width={768} height={576} alt="" />
+            <strong>Batalla</strong>
+            <small>2 a 4 jugadores</small>
+          </button>
+          <button onClick={() => go(`/sala/${newRoomCode()}?modo=campana`)}>
+            <img src="/arte/modo-campana.webp" width={768} height={576} alt="" />
+            <strong>Campaña</strong>
+            <small>1 o 2 contra bots</small>
+          </button>
+        </div>
         <form
           className="join"
           onSubmit={(e) => {
@@ -68,9 +70,15 @@ export function Home() {
             Entrar
           </button>
         </form>
+        {authEnabled && ready && !user && (
+          <p className="hint">
+            <Link href="/cuenta">Crea tu cuenta</Link> para guardar tus victorias, o <Link href="/cuenta?modo=entrar">inicia sesión</Link>
+          </p>
+        )}
       </section>
 
       <footer>
+        <Link href="/cuenta">Tu perfil</Link>
         <Link href="/reglas">Cómo se juega</Link>
         <a href={REPO_URL}>Código en GitHub</a>
       </footer>

@@ -4,6 +4,7 @@ import {
   COLS,
   COOP_BOTS,
   COUNTDOWN_TICKS,
+  ENEMIES,
   FLAME_TICKS,
   FUSE_TICKS,
   QUEUE_MAX,
@@ -22,9 +23,9 @@ import {
 import { thinkBot } from './bots';
 import {
   Cell,
-  blast,
   cellAt,
   colOf,
+  flameCells,
   generateField,
   neighbour,
   rowOf,
@@ -32,7 +33,7 @@ import {
   type Field,
   type ItemKind,
 } from './field';
-import type { FieldSnap, FighterSnap, GameEvent, Mode, Theme, TickSnap } from './protocol';
+import { THEMES, type EnemyKind, type FieldSnap, type FighterSnap, type GameEvent, type Mode, type Theme, type TickSnap } from './protocol';
 import { createRng, type Rng } from './rng';
 
 type Order = { kind: 'step'; dir: Dir } | { kind: 'bomb'; cell: number };
@@ -41,6 +42,8 @@ export interface Fighter {
   /** 1 a 4: jugadores. Negativo: enemigos de la campaña. */
   slot: number;
   bot: boolean;
+  /** Qué enemigo de la campaña es (null: un jugador, o un bot que juega como tal). */
+  enemy: EnemyKind | null;
   /** En la campaña todos los humanos comparten equipo; en PvP cada quien va por su cuenta. */
   team: number;
   spawn: number;
@@ -78,7 +81,7 @@ export interface Bomb {
 export interface Flame {
   cell: number;
   owner: number;
-  center: boolean;
+  shape: number;
   end: number;
 }
 
@@ -133,15 +136,20 @@ export class Match {
       this.createFighter(p.slot, !!p.bot, (this.mode === 'coop' ? COOP_SPAWNS : PVP_SPAWNS)[p.slot]),
     );
     if (this.mode === 'coop') {
-      for (let i = 0; i < COOP_BOTS; i++) this.fighters.push(this.createFighter(-(i + 1), true, BOT_SPAWNS[i]));
+      const kinds = Object.keys(ENEMIES) as EnemyKind[];
+      for (let i = 0; i < COOP_BOTS; i++) {
+        const [enemy] = kinds.splice(Math.floor(this.rng() * kinds.length), 1);
+        this.fighters.push(this.createFighter(-(i + 1), true, BOT_SPAWNS[i], enemy));
+      }
     }
     this.field = this.newField();
   }
 
-  private createFighter(slot: number, bot: boolean, spawn: number): Fighter {
+  private createFighter(slot: number, bot: boolean, spawn: number, enemy: EnemyKind | null = null): Fighter {
     return {
       slot,
       bot,
+      enemy,
       team: this.mode === 'coop' ? (bot ? -1 : 1) : slot,
       spawn,
       from: spawn,
@@ -154,11 +162,14 @@ export class Match {
       respawnAt: 0,
       shieldUntil: -COUNTDOWN_TICKS,
       score: 0,
-      speed: bot ? BOT_SPEED : SPEED_BASE,
-      range: RANGE_BASE,
-      maxBombs: BOMBS_BASE,
+      ...this.baseStats(bot, enemy),
       rest: 0,
     };
+  }
+
+  private baseStats(bot: boolean, enemy: EnemyKind | null) {
+    if (enemy) return { speed: ENEMIES[enemy].speed, range: ENEMIES[enemy].range, maxBombs: ENEMIES[enemy].bombs };
+    return { speed: bot ? BOT_SPEED : SPEED_BASE, range: RANGE_BASE, maxBombs: BOMBS_BASE };
   }
 
   private newField() {
@@ -303,8 +314,8 @@ export class Match {
       const i = this.bombs.indexOf(b);
       if (i < 0) continue;
       this.bombs.splice(i, 1);
-      for (const cell of blast(this.field.grid, b.cell, b.range)) {
-        this.flames.push({ cell, owner: b.owner, center: cell === b.cell, end: this.tick + FLAME_TICKS });
+      for (const { cell, shape } of flameCells(this.field.grid, b.cell, b.range)) {
+        this.flames.push({ cell, owner: b.owner, shape, end: this.tick + FLAME_TICKS });
         if (this.field.grid[cell] === Cell.Brick) broken.add(cell);
         else this.items.delete(cell);
         const chained = this.bombAt(cell);
@@ -349,9 +360,7 @@ export class Match {
     f.alive = true;
     f.respawnAt = 0;
     f.shieldUntil = this.tick + SHIELD_TICKS;
-    f.speed = f.bot ? BOT_SPEED : SPEED_BASE;
-    f.range = RANGE_BASE;
-    f.maxBombs = BOMBS_BASE;
+    Object.assign(f, this.baseStats(f.bot, f.enemy));
     f.rest = 0;
     this.correct(f);
   }
@@ -371,10 +380,10 @@ export class Match {
     this.finish(top.length === 1 ? top[0].slot : null, best >= WIN_SCORE ? 'score' : 'time');
   }
 
-  /** En PvP, cuando ya no quedan ladrillos se pasa al otro mapa. */
+  /** En PvP, cuando ya no quedan ladrillos se pasa al siguiente mapa. */
   private renewField() {
     if (this.mode !== 'pvp' || this.field.grid.includes(Cell.Brick)) return;
-    this.theme = this.theme === 'grass' ? 'wood' : 'grass';
+    this.theme = THEMES[(THEMES.indexOf(this.theme) + 1) % THEMES.length];
     this.bombs = [];
     this.flames = [];
     this.items.clear();
@@ -397,7 +406,7 @@ export class Match {
       grid: this.field.grid.join(''),
       items: [...this.items],
       bombs: this.bombs.map((b) => [b.cell, b.owner, b.at]),
-      flames: this.flames.map((f) => [f.cell, f.end, f.center ? 1 : 0]),
+      flames: this.flames.map((f) => [f.cell, f.end, f.shape]),
     };
   }
 
@@ -417,6 +426,7 @@ export class Match {
       r: f.range,
       b: f.maxBombs,
       e: f.epoch,
+      ...(f.enemy ? { t: f.enemy } : {}),
     };
   }
 

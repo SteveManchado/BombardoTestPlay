@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import type { Mode } from '@bb/engine';
-import { PARTY_HOST } from '@/lib/config';
+import { CODE_LENGTH, normalizeCode } from '@/lib/config';
 import { loadProfile, saveProfile, type Profile } from '@/lib/profile';
 import { unlockAudio } from '@/lib/sound';
 import { useRoom } from '@/lib/useRoom';
@@ -11,7 +11,25 @@ import { Arena } from './Arena';
 import { Lobby } from './Lobby';
 import { ProfileFields } from './bits';
 
-export function RoomClient({ code, mode }: { code: string; mode: Mode }) {
+/** Lee de la dirección a qué sala vas. */
+export function RoomPage() {
+  const [target, setTarget] = useState<{ code: string; mode: Mode } | null>(null);
+  useEffect(() => {
+    const code = normalizeCode(location.pathname.split('/')[2] ?? '');
+    setTarget({ code, mode: new URLSearchParams(location.search).get('modo') === 'campana' ? 'coop' : 'pvp' });
+  }, []);
+  if (!target) return null;
+  if (target.code.length !== CODE_LENGTH) {
+    return (
+      <Notice title="Esa sala no existe">
+        <p>Revisa el enlace: el código tiene {CODE_LENGTH} letras o números</p>
+      </Notice>
+    );
+  }
+  return <RoomClient {...target} />;
+}
+
+function RoomClient({ code, mode }: { code: string; mode: Mode }) {
   const [draft, setDraft] = useState<Profile | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
 
@@ -39,13 +57,6 @@ export function RoomClient({ code, mode }: { code: string; mode: Mode }) {
     return () => clearTimeout(id);
   }, [error]);
 
-  if (!PARTY_HOST) {
-    return (
-      <Notice title="Las salas aún no están abiertas">
-        <p>Esta web todavía no tiene conectado su servidor de salas</p>
-      </Notice>
-    );
-  }
   if (draft && !profile) {
     return (
       <main className="page">

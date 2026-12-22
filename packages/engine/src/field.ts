@@ -64,20 +64,31 @@ export function generateField(rng: Rng, { density, items, spawns }: FieldOptions
   return { grid, hidden };
 }
 
+export interface FlameCell {
+  cell: number;
+  /** 0: centro. 1 a 4: brazo hacia DIRS[shape - 1]. 5 a 8: punta hacia DIRS[shape - 5]. */
+  shape: number;
+}
+
 /**
- * Casillas que alcanza una explosión. Los muros la frenan; el primer ladrillo de cada
- * brazo se rompe y ahí se detiene.
+ * Lo que alcanza una explosión. Los muros la frenan; el primer ladrillo de cada brazo se
+ * rompe y ahí se detiene.
  */
-export function blast(grid: readonly Cell[], origin: number, range: number): number[] {
-  const cells = [origin];
-  for (const dir of DIRS) {
+export function flameCells(grid: readonly Cell[], origin: number, range: number): FlameCell[] {
+  const out: FlameCell[] = [{ cell: origin, shape: 0 }];
+  DIRS.forEach((dir, d) => {
+    const before = out.length;
     let cell = origin;
     for (let i = 0; i < range; i++) {
       cell = neighbour(cell, dir);
       if (grid[cell] === Cell.Wall) break;
-      cells.push(cell);
+      out.push({ cell, shape: d + 1 });
       if (grid[cell] === Cell.Brick) break;
     }
-  }
-  return cells;
+    if (out.length > before) out[out.length - 1].shape = d + 5;
+  });
+  return out;
 }
+
+/** Solo las casillas, para quien no necesita dibujarla. */
+export const blast = (grid: readonly Cell[], origin: number, range: number) => flameCells(grid, origin, range).map((f) => f.cell);
