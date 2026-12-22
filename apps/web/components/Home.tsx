@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { authEnabled, useAuth } from '@/lib/auth';
-import { CODE_LENGTH, REPO_URL, newRoomCode, normalizeCode } from '@/lib/config';
+import { CODE_LENGTH, newRoomCode, normalizeCode } from '@/lib/config';
 import { saveProfile, useSaved } from '@/lib/profile';
 import { ProfileFields } from './bits';
 import { Demo } from './Demo';
@@ -91,7 +91,6 @@ export function Home() {
       <footer>
         <Link href="/cuenta">Tu perfil</Link>
         <Link href="/reglas">Cómo se juega</Link>
-        <a href={REPO_URL}>Código en GitHub</a>
       </footer>
     </main>
   );

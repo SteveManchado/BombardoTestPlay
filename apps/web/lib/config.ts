@@ -8,7 +8,6 @@ export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || (isProd ? 'https://b
 /** Cuentas (Supabase → Project Settings → API). Vacío: sin cuentas, todos juegan como invitados. */
 export const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 export const SUPABASE_KEY = process.env.NEXT_PUBLIC_SUPABASE_KEY || '';
-export const REPO_URL = 'https://github.com/SteveManchado/BombardoTestPlay';
 
 export function isLocalHost(host: string) {
   return /^(localhost|127\.0\.0\.1|\[::1\]|192\.168\.|10\.)/.test(host);

@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { MODES, TICK_RATE, type Dir, type FighterSnap, type RoomView, type Team } from '@bb/engine';
 import { COLORS, TEAMS } from '@/lib/config';
 import type { GameClient } from '@/lib/game/client';
-import { toggleMuted, useMuted } from '@/lib/sound';
+import { REACH, aim } from '@/lib/game/stick';
+import { buzz, toggleMuted, useMuted } from '@/lib/sound';
 import { Icon, Soldier } from './bits';
 import { Board } from './Board';
 import type { Conn } from './Lobby';
@@ -88,6 +89,7 @@ export function Arena({ conn, room }: { conn: Conn; room: RoomView }) {
     <main
       className="arena"
       data-many={room.mode === 'war' && room.players.length > 4}
+      data-big={cols > 15}
       style={{ '--cols': cols, '--rows': rows } as React.CSSProperties}
     >
       <div className="hud">
@@ -136,9 +138,17 @@ export function Arena({ conn, room }: { conn: Conn; room: RoomView }) {
         <span title="Velocidad">
           <Icon kind="speed" size={40} /> {(hud?.me?.s ?? 4) - 3}
         </span>
-        <button className="mute" aria-label="Sonido" aria-pressed={!muted} onClick={toggleMuted}>
+        <span className="gap" />
+        <FullScreen />
+        <button className="tool" aria-label="Sonido" aria-pressed={!muted} onClick={toggleMuted}>
           <Icon kind={muted ? 'muted' : 'sound'} size={40} />
         </button>
+        <Leave
+          onLeave={() => {
+            send({ t: 'leave' });
+            location.assign('/');
+          }}
+        />
       </div>
 
       {playing && <Pad game={game} />}
@@ -198,52 +208,127 @@ function Result({ conn, room }: { conn: Conn; room: RoomView }) {
   );
 }
 
-/** Controles táctiles. La cruceta sigue el pulgar: se puede cambiar de dirección sin levantarlo. */
+/** Pantalla completa, donde el navegador la permita (en iPhone, no). */
+function FullScreen() {
+  const [can, setCan] = useState(false);
+  useEffect(() => setCan(document.fullscreenEnabled && matchMedia('(pointer: coarse)').matches), []);
+  if (!can) return null;
+  const toggle = () =>
+    void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
+  return (
+    <button className="tool" aria-label="Pantalla completa" onClick={toggle}>
+      <i className="expand" />
+    </button>
+  );
+}
+
+/** Pide un segundo toque: en plena partida es fácil rozarlo. */
+function Leave({ onLeave }: { onLeave: () => void }) {
+  const [sure, setSure] = useState(false);
+  useEffect(() => {
+    if (!sure) return;
+    const id = setTimeout(() => setSure(false), 3000);
+    return () => clearTimeout(id);
+  }, [sure]);
+  return (
+    <button
+      className="tool"
+      data-sure={sure}
+      aria-label={sure ? 'Toca otra vez para salir' : 'Salir de la partida'}
+      onClick={() => (sure ? onLeave() : setSure(true))}
+    >
+      {sure ? '¿Salir?' : <Icon kind="exit" size={40} />}
+    </button>
+  );
+}
+
+/**
+ * Controles táctiles. A la izquierda, la palanca sale donde pongas el pulgar; a la derecha, toda la
+ * zona pone bombas. Así no hay que mirar los controles
+ */
 function Pad({ game }: { game: GameClient }) {
-  const [dir, setDir] = useState<Dir | null>(null);
-  const current = useRef<Dir | null>(null);
-  const set = (next: Dir | null) => {
-    if (next === current.current) return;
-    if (current.current) game.release(current.current);
-    if (next) game.press(next);
-    current.current = next;
-    setDir(next);
+  const pad = useRef<HTMLDivElement>(null);
+  const cross = useRef<HTMLDivElement>(null);
+  const center = useRef<{ x: number; y: number } | null>(null);
+  const dirs = useRef<Dir[]>([]);
+  const [main, setMain] = useState<Dir | null>(null);
+  const [bombing, setBombing] = useState(false);
+
+  // Sin esto, el iPhone hace zoom con dos toques seguidos o vuelve atrás al deslizar desde el borde
+  useEffect(() => {
+    const el = pad.current!;
+    const stop = (e: TouchEvent) => e.preventDefault();
+    el.addEventListener('touchstart', stop, { passive: false });
+    return () => el.removeEventListener('touchstart', stop);
+  }, []);
+
+  const steer = (next: Dir[]) => {
+    if (next.join() === dirs.current.join()) return;
+    if (next.at(-1) && next.at(-1) !== dirs.current.at(-1)) buzz(8);
+    dirs.current = next;
+    game.steer(next);
+    setMain(next.at(-1) ?? null);
   };
-  const aim = (e: React.PointerEvent<HTMLDivElement>) => {
-    const box = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - box.left - box.width / 2;
-    const y = e.clientY - box.top - box.height / 2;
-    if (Math.hypot(x, y) < box.width * 0.1) return;
-    set(Math.abs(x) > Math.abs(y) ? (x > 0 ? 'right' : 'left') : y > 0 ? 'down' : 'up');
+  const track = (e: React.PointerEvent<HTMLDivElement>) => {
+    const c = center.current!;
+    const zone = e.currentTarget.getBoundingClientRect();
+    const far = Math.hypot(e.clientX - c.x, e.clientY - c.y);
+    if (far > REACH) {
+      c.x += (e.clientX - c.x) * (1 - REACH / far);
+      c.y += (e.clientY - c.y) * (1 - REACH / far);
+    }
+    const [dx, dy] = [e.clientX - c.x, e.clientY - c.y];
+    const { style } = cross.current!;
+    style.left = `${c.x - zone.left}px`;
+    style.top = `${c.y - zone.top}px`;
+    style.setProperty('--x', `${dx * 0.7}px`);
+    style.setProperty('--y', `${dy * 0.7}px`);
+    steer(aim(dx, dy, dirs.current));
+  };
+  const drop = () => {
+    center.current = null;
+    cross.current?.removeAttribute('style');
+    steer([]);
   };
   return (
-    <div className="pad">
+    <div className="pad" ref={pad} onContextMenu={(e) => e.preventDefault()}>
       <div
-        className="cross"
-        data-dir={dir}
+        className="stick"
         onPointerDown={(e) => {
+          if (center.current) return;
           e.currentTarget.setPointerCapture(e.pointerId);
-          aim(e);
+          // Sobre la cruceta funciona como botones; fuera de ella, el centro va al pulgar
+          const box = cross.current!.getBoundingClientRect();
+          const rest = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+          const near = Math.hypot(e.clientX - rest.x, e.clientY - rest.y) < box.width / 2;
+          center.current = near ? rest : { x: e.clientX, y: e.clientY };
+          track(e);
         }}
-        onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && aim(e)}
-        onPointerUp={() => set(null)}
-        onPointerCancel={() => set(null)}
-        onContextMenu={(e) => e.preventDefault()}
+        onPointerMove={(e) => center.current && e.currentTarget.hasPointerCapture(e.pointerId) && track(e)}
+        onLostPointerCapture={drop}
       >
-        <i data-d="up" />
-        <i data-d="left" />
-        <i data-d="right" />
-        <i data-d="down" />
+        <div className="cross" ref={cross} data-dir={main}>
+          <i data-d="up" />
+          <i data-d="left" />
+          <i data-d="right" />
+          <i data-d="down" />
+          <b />
+        </div>
       </div>
       <button
         className="fire"
         aria-label="Poner bomba"
+        data-on={bombing}
         onPointerDown={(e) => {
-          e.preventDefault();
+          e.currentTarget.setPointerCapture(e.pointerId);
+          setBombing(true);
+          buzz(15);
           game.placeBomb(performance.now());
         }}
-        onContextMenu={(e) => e.preventDefault()}
-      />
+        onLostPointerCapture={() => setBombing(false)}
+      >
+        <i />
+      </button>
     </div>
   );
 }

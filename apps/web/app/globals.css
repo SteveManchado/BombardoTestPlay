@@ -664,6 +664,7 @@ kbd {
 .stats {
   align-items: center;
   gap: 18px;
+  min-height: 48px;
   padding: 0 12px;
   background: var(--ink);
   font: 400 26px var(--title);
@@ -673,13 +674,36 @@ kbd {
   align-items: center;
   gap: 6px;
 }
-.mute {
-  margin-left: auto;
-  padding: 4px 8px;
+.stats .gap {
+  flex: 1;
+}
+.tool {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
   border: 0;
   background: none;
-  line-height: 0;
+  color: var(--paper);
+  font: 400 20px/1 var(--title);
+  display: grid;
+  place-items: center;
   cursor: pointer;
+  touch-action: manipulation;
+}
+.tool[data-sure='true'] {
+  padding-inline: 8px;
+  background: var(--red);
+  color: #1d0b10;
+}
+/* cuatro esquinas de píxel */
+.expand {
+  --a: linear-gradient(var(--paper), var(--paper));
+  width: 24px;
+  height: 24px;
+  background:
+    var(--a) 0 0 / 9px 4px, var(--a) 0 0 / 4px 9px, var(--a) 100% 0 / 9px 4px, var(--a) 100% 0 / 4px 9px,
+    var(--a) 0 100% / 9px 4px, var(--a) 0 100% / 4px 9px, var(--a) 100% 100% / 9px 4px, var(--a) 100% 100% / 4px 9px;
+  background-repeat: no-repeat;
 }
 .heroes {
   display: flex;
@@ -687,28 +711,39 @@ kbd {
   justify-content: center;
 }
 
-/* controles táctiles */
+/* controles táctiles: la mitad izquierda mueve y la derecha pone bombas */
 .pad {
   display: none;
 }
-@media (pointer: coarse) {
-  .pad {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 4px 6px max(8px, env(safe-area-inset-bottom));
-  }
-  .arena {
-    --rest: 350px;
-  }
+.stick,
+.fire {
+  position: relative;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.cross,
+.fire i {
+  position: absolute;
+  left: 50%;
+  /* al alcance del pulgar: ni pegado al borde de abajo ni demasiado arriba */
+  top: max(50%, 100% - 150px);
+  translate: -50% -50%;
 }
 .cross {
-  position: relative;
-  width: 176px;
+  width: min(156px, 100%);
   aspect-ratio: 1;
   background: rgb(34 32 52 / 0.55);
   border-radius: 50%;
-  touch-action: none;
+  pointer-events: none;
+}
+.cross b {
+  position: absolute;
+  inset: 31%;
+  translate: var(--x, 0) var(--y, 0);
+  border-radius: 50%;
+  background: var(--fire);
+  border-bottom: 5px solid var(--fire-d);
 }
 .cross i {
   position: absolute;
@@ -749,27 +784,79 @@ kbd {
   background: var(--fire-d);
 }
 .fire {
-  width: 116px;
-  aspect-ratio: 1;
+  padding: 0;
   border: 0;
+  background: none;
+}
+.fire i {
+  width: min(124px, 100%);
+  aspect-ratio: 1;
   border-bottom: 8px solid #8c2f38;
   border-radius: 50%;
   background: var(--red);
   display: grid;
   place-items: center;
-  touch-action: none;
 }
-.fire::before {
+.fire i::before {
   content: '';
   width: 80px;
   height: 80px;
   background: url('/arte/bombas.png') 0 0 / 320px;
 }
-.fire:active {
-  border-bottom-width: 3px;
-  margin-top: 5px;
+.fire[data-on='true'] i {
+  border-bottom-width: 2px;
+  margin-top: 6px;
+  filter: brightness(1.15);
 }
 
+@media (pointer: coarse) {
+  .arena {
+    /* lo que ocupan el marcador, las mejoras y los controles */
+    --rest: 292px;
+    --fit: calc((100vw - 12px) / var(--cols));
+    --tall: calc((100dvh - var(--rest)) / var(--rows));
+    --tile: min(var(--fit), var(--tall));
+    width: 100%;
+    height: 100dvh;
+    min-height: 0;
+    padding: max(6px, env(safe-area-inset-top)) 0 env(safe-area-inset-bottom);
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+    justify-items: center;
+    align-content: stretch;
+    gap: 10px;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  /* el mapa grande se acerca y la vista te sigue: se ve toda la altura y parte del ancho */
+  .arena[data-big='true'] {
+    --rest: 306px;
+    --tile: max(var(--fit), min(28px, var(--tall)));
+  }
+  .hud,
+  .stats {
+    width: 100%;
+    margin: 0;
+  }
+  .arena .stage {
+    width: min(100vw - 12px, var(--tile) * var(--cols));
+    height: calc(var(--tile) * var(--rows));
+    aspect-ratio: auto;
+    overflow: hidden;
+  }
+  .arena .stage canvas {
+    width: calc(var(--tile) * var(--cols));
+    /* aquí el arte se reduce: suavizado se lee mejor que saltándose píxeles */
+    image-rendering: auto;
+  }
+  .stats {
+    gap: 12px;
+  }
+  .pad {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+}
 /* ----- pantallas pequeñas ----- */
 @media (max-width: 860px) {
   .home {
@@ -778,13 +865,7 @@ kbd {
     width: auto;
   }
 }
-@media (max-width: 700px) {
-  .lobby {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .lobby .options {
-    grid-area: auto;
-  }
+@media (max-width: 900px) {
   .slots li {
     padding-inline: 6px;
     column-gap: 6px;
@@ -798,6 +879,14 @@ kbd {
   .choice button:first-child:nth-last-child(4),
   .choice button:first-child:nth-last-child(4) ~ button {
     flex-basis: 40%;
+  }
+}
+@media (max-width: 700px) {
+  .lobby {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lobby .options {
+    grid-area: auto;
   }
   .invite h1 {
     grid-column: 1 / -1;
@@ -839,29 +928,112 @@ kbd {
     margin-bottom: 10px;
   }
 }
-@media (pointer: coarse) and (orientation: landscape) and (max-height: 560px) {
-  /* celular acostado: el tablero en el centro y un control a cada lado */
-  .arena {
-    --rest: 66px;
-    align-content: start;
-    gap: 10px;
-    padding-top: 2px;
+@media (pointer: coarse) and (orientation: landscape) {
+  /* acostado: el tablero usa toda la altura y lo demás va en dos columnas a los lados */
+  .arena,
+  .arena[data-big='true'] {
+    --edge: max(8px, env(safe-area-inset-left), env(safe-area-inset-right));
+    --side: 126px;
+    --tile: min((100vw - 2 * (var(--edge) + var(--side) + 16px)) / var(--cols), (100dvh - 16px) / var(--rows));
+    padding: 0 var(--edge);
+    grid-template: 'score stage clock' auto 'score stage stats' auto 'stick stage fire' minmax(0, 1fr) / minmax(0, 1fr) auto minmax(0, 1fr);
+    column-gap: 16px;
+    row-gap: 6px;
+    justify-items: stretch;
+  }
+  .hud,
+  .pad {
+    display: contents;
+  }
+  .arena .stage {
+    grid-area: stage;
+    align-self: center;
+    width: calc(var(--tile) * var(--cols));
+  }
+  .hud ul,
+  [data-many='true'] .hud ul {
+    grid-area: score;
+    margin-top: 8px;
+    align-self: start;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  [data-many='true'] .hud ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .hud li,
+  .hud .team {
+    max-width: none;
+    padding: 0 6px;
+    border-bottom: 0;
+    border-left: 5px solid var(--c);
+  }
+  .hud li strong {
+    font-size: 24px;
+  }
+  .hud li span {
+    font-size: 13px;
+  }
+  [data-many='true'] .hud li span {
+    font-size: 11px;
+  }
+  .clock {
+    grid-area: clock;
+    margin-top: 8px;
+    padding: 0;
   }
   .stats {
+    grid-area: stats;
+    padding: 2px 4px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    justify-items: center;
+    gap: 0;
+    font-size: 22px;
+  }
+  .stats span {
+    gap: 3px;
+  }
+  .stats .icon {
+    zoom: 0.65;
+  }
+  .stats .gap {
     display: none;
   }
-  .pad {
-    position: fixed;
-    inset: auto 0 0;
-    padding: 0 max(10px, env(safe-area-inset-right)) 16px max(10px, env(safe-area-inset-left));
-    pointer-events: none;
+  .tool {
+    min-width: 38px;
+    min-height: 38px;
   }
-  .pad > * {
-    pointer-events: auto;
-    opacity: 0.85;
+  .stick {
+    grid-area: stick;
+  }
+  .fire {
+    grid-area: fire;
   }
   .cross {
-    width: 150px;
+    width: min(140px, 100%);
+  }
+  .fire i {
+    width: min(116px, 100%);
+  }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  /* celular acostado: los modos se ven sin tener que bajar tanto */
+  .home {
+    padding-top: 12px;
+    gap: 12px;
+  }
+  .logo {
+    width: 280px;
+    margin-bottom: 8px;
+  }
+  .modes img {
+    aspect-ratio: 5 / 2;
+    object-fit: cover;
+  }
+  .modes .wide img {
+    aspect-ratio: 6 / 1;
   }
 }
 @media (prefers-reduced-motion: no-preference) {

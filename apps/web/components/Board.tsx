@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { TILE } from '@bb/engine';
 import type { GameClient } from '@/lib/game/client';
 import { T, draw } from '@/lib/game/render';
 import { loadSprites } from '@/lib/game/sprites';
@@ -29,16 +30,28 @@ export function Board({
     loadSprites().then(
       (sprites) => {
         let last = performance.now();
+        let camera: number | null = null;
         const loop = () => {
           if (stopped) return;
           raf = requestAnimationFrame(loop);
           const now = performance.now();
           live.current.onFrame?.(now);
-          const scene = game.frame(now, now - last);
+          const step = now - last;
+          const scene = game.frame(now, step);
           last = now;
           if (!scene) return;
           const [width, height] = [scene.field.cols * T, scene.field.rows * T];
           if (ctx.canvas.width !== width || ctx.canvas.height !== height) Object.assign(ctx.canvas, { width, height });
+          // En pantallas estrechas el mapa grande no cabe entero: la vista te sigue
+          const hidden = ctx.canvas.clientWidth - ctx.canvas.parentElement!.clientWidth;
+          const me = scene.fighters.find((f) => f.slot === game.you);
+          if (hidden <= 1) camera = 0;
+          else if (me || camera === null) {
+            const center = (((me?.x ?? 0) + TILE / 2) / (scene.field.cols * TILE)) * ctx.canvas.clientWidth;
+            const goal = Math.max(0, Math.min(hidden, center - (ctx.canvas.clientWidth - hidden) / 2));
+            camera = camera === null ? goal : camera + (goal - camera) * Math.min(1, step / 120);
+          }
+          ctx.canvas.style.transform = camera ? `translateX(${-camera}px)` : '';
           draw(ctx, sprites, scene, now, { you: game.you, colorOf: live.current.colorOf });
         };
         loop();

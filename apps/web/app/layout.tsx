@@ -8,7 +8,7 @@ const title = Jersey_15({ subsets: ['latin'], variable: '--font-jersey', weight:
 const body = Rubik({ subsets: ['latin'], variable: '--font-rubik', weight: ['400', '500', '700'] });
 
 const description =
-  'Juego de bombas multijugador gratis en el navegador: crea una sala, comparte el enlace y juega con hasta 4 amigos, en el celular o en el computador';
+  'Juego de bombas multijugador gratis en el navegador: crea una sala, comparte el enlace y juega con hasta 8 jugadores, en el celular o en el computador';
 
 const jsonLd = {
   '@context': 'https://schema.org',
@@ -22,7 +22,7 @@ const jsonLd = {
   gamePlatform: ['Navegador web'],
   applicationCategory: 'GameApplication',
   playMode: ['MultiPlayer', 'CoOp', 'SinglePlayer'],
-  numberOfPlayers: { '@type': 'QuantitativeValue', minValue: 1, maxValue: 4 },
+  numberOfPlayers: { '@type': 'QuantitativeValue', minValue: 1, maxValue: 8 },
   offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' },
 };
 

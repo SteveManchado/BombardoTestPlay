@@ -33,7 +33,10 @@ export default function Reglas() {
           </dt>
           <dd>Poner una bomba</dd>
           <dt>Celular y tableta</dt>
-          <dd>Desliza el pulgar sobre la cruceta y toca el botón de la bomba</dd>
+          <dd>
+            Desliza el pulgar en la mitad izquierda para moverte: la palanca aparece donde lo pongas. Toca la mitad derecha para poner una
+            bomba. Con el celular acostado, el tablero se ve más grande
+          </dd>
         </dl>
 
         <h2>Objetos</h2>

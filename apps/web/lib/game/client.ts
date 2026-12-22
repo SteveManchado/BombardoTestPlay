@@ -202,6 +202,13 @@ export class GameClient {
     this.held = this.held.filter((d) => d !== dir);
   }
 
+  /** La palanca táctil: todas las direcciones a la vez, la principal al final. */
+  steer(dirs: Dir[]) {
+    const main = dirs.at(-1);
+    if (main && main !== this.held.at(-1)) this.tapped = main;
+    this.held = dirs;
+  }
+
   releaseAll() {
     this.held = [];
     this.tapped = null;
